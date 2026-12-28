@@ -53,6 +53,7 @@ function showView(name) {
   if (name === 'my' && typeof renderMyProfile === 'function') renderMyProfile();
   if (name === 'roles' && typeof renderAdminModule === 'function') renderAdminModule();
   if (name === 'trucks' && typeof renderTrucksModule === 'function') renderTrucksModule();
+  if (name === 'sched' && typeof renderSchedulesModule === 'function') renderSchedulesModule();
 }
 
 async function fetchAppConfig() {

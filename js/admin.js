@@ -74,7 +74,6 @@ function renderAdminModule() {
     <div id="atab-users">
       <div class="bar">
         <input class="search-input" id="admin-users-search" placeholder="Поиск по ФИО, бейджу или роли…" oninput="renderAdminUsersList()">
-        <button class="btn-refresh" onclick="loadAdminUsers()">⟳ Обновить</button>
         <button class="btn-add" onclick="openAdminUserModal(null)">➕ Выдать доступ</button>
       </div>
       <div id="admin-users-list"><div class="empty">Загрузка списка сотрудников…</div></div>

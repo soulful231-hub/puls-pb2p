@@ -54,6 +54,10 @@ function showView(name) {
   if (name === 'roles' && typeof renderAdminModule === 'function') renderAdminModule();
   if (name === 'trucks' && typeof renderTrucksModule === 'function') renderTrucksModule();
   if (name === 'sched' && typeof renderSchedulesModule === 'function') renderSchedulesModule();
+  if (name === 'reports' && typeof renderReportsModule === 'function') renderReportsModule();
+  if (name === 'barcode' && typeof renderBarcodeModule === 'function') renderBarcodeModule();
+  if (name === 'import' && typeof renderImportModule === 'function') renderImportModule();
+  if (name === 'plan' && typeof renderPlanModule === 'function') renderPlanModule();
 }
 
 async function fetchAppConfig() {

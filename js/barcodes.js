@@ -20,9 +20,8 @@ function renderBarcodeModule() {
 
     ${showHist ? `
       <div style="margin-top:20px;">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <div style="margin-bottom:10px;">
           <b style="font-size:13px;color:#8b93a7;text-transform:uppercase;">История действий по баркодам</b>
-          <button class="btn-refresh" onclick="loadBcHistory()">⟳ Обновить</button>
         </div>
         <div id="bc-hist-box"></div>
       </div>
@@ -204,3 +203,13 @@ async function processExcelImport() {
   btn.disabled = false;
   st.textContent = `✅ Готово! Обработано строк: ${batch.length}`;
 }
+
+window.ensureSupabaseReady().then(() => {
+  sb.channel('barcodes-watch')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'barcodes_log' }, () => {
+      if (PULS.user && PULS.hasPerm('bc_history') && document.getElementById('view-barcode').style.display !== 'none') {
+        loadBcHistory();
+      }
+    })
+    .subscribe();
+});

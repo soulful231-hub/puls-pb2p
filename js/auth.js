@@ -233,6 +233,7 @@ function initRealtimeSecurity() {
 }
 
 (async function bootAuth() {
+  await window.ensureSupabaseReady();
   await fetchAppConfig();
   initRealtimeSecurity();
   try {

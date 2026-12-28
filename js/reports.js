@@ -29,10 +29,7 @@ function renderReportsModule() {
       <div class="panel">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
           <b>🏗️ Заполненность Невинномысск ПБ2П (1–6 этажи)</b>
-          <div style="display:flex;gap:8px;">
-            <button class="btn-refresh" onclick="loadOccupancyReport()">⟳ Обновить</button>
-            <button class="btn-add" onclick="saveOccupancyReport()">✓ Сохранить и рассчитать</button>
-          </div>
+          <button class="btn-add" onclick="saveOccupancyReport()">✓ Сохранить и рассчитать</button>
         </div>
         <div id="occ-inputs-grid" class="trucks-grid"></div>
       </div>
@@ -41,10 +38,7 @@ function renderReportsModule() {
 
     <div id="rtab-analytics" style="display:none">
       <div class="panel">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
-          <b>📈 Выработка сотрудников по графикам и ТС</b>
-          <button class="btn-refresh" onclick="buildAnalyticsReport()">⟳ Пересчитать</button>
-        </div>
+        <div style="font-weight:700;margin-bottom:12px;">📈 Выработка сотрудников по графикам и ТС</div>
         <div id="analytics-body"><div class="empty">Загрузка аналитики…</div></div>
       </div>
     </div>
@@ -58,7 +52,6 @@ function renderReportsModule() {
             <option value="Д">День (Д)</option>
             <option value="Н">Ночь (Н)</option>
           </select>
-          <button class="btn-refresh" onclick="buildShiftSummaryReport()">⟳ Сформировать</button>
         </div>
         <textarea id="rep-shift-out" style="width:100%;height:260px;background:#12151c;color:#fff;border:1px solid #2c3242;border-radius:10px;padding:12px;font-family:Consolas,monospace;"></textarea>
         <button class="btn-add" style="width:100%;margin-top:10px;" onclick="copyTextEl('rep-shift-out', this)">📋 Скопировать отчёт</button>
@@ -254,3 +247,13 @@ async function buildTrucksSummaryReport() {
   lines.push(`Кол-во паллет общее: ${totPal}`);
   out.value = lines.join('\n');
 }
+
+window.ensureSupabaseReady().then(() => {
+  sb.channel('reports-watch')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'occupancy_pb2p' }, () => {
+      if (PULS.user && activeRepTab === 'occupancy' && document.getElementById('view-reports').style.display !== 'none') {
+        loadOccupancyReport();
+      }
+    })
+    .subscribe();
+});

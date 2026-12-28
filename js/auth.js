@@ -51,6 +51,8 @@ function showView(name) {
   document.getElementById('page-title').textContent = titles[name] || 'ПУЛЬС';
 
   if (name === 'my' && typeof renderMyProfile === 'function') renderMyProfile();
+  if (name === 'roles' && typeof renderAdminModule === 'function') renderAdminModule();
+  if (name === 'trucks' && typeof renderTrucksModule === 'function') renderTrucksModule();
 }
 
 async function fetchAppConfig() {

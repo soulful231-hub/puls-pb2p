@@ -21,10 +21,7 @@ function renderSchedulesModule() {
   root.innerHTML = `
     <div class="floor-tabs" style="justify-content:space-between;">
       <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;" id="sched-sheets-tabs"></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;">
-        <button class="btn-refresh" onclick="loadSchedulesAll(true)">⟳ Обновить</button>
-        ${canCreateMonth ? '<button class="btn-refresh" style="border-color:#7c5cff;color:#c9b8ff;" onclick="openNewSchedSheetModal()">➕ Новый лист / месяц</button>' : ''}
-      </div>
+      ${canCreateMonth ? '<div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn-refresh" style="border-color:#7c5cff;color:#c9b8ff;" onclick="openNewSchedSheetModal()">➕ Новый лист / месяц</button></div>' : ''}
     </div>
 
     <div class="bar" id="sched-bar" style="display:none; margin-top:6px;">
@@ -301,6 +298,9 @@ async function submitNewSchedSheet() {
 
 window.ensureSupabaseReady().then(() => {
   sb.channel('sched-watch')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'schedule_sheets' }, () => {
+      if (PULS.user && document.getElementById('view-sched').style.display !== 'none') loadSchedulesAll(true);
+    })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'schedule_rows' }, payload => {
       const shId = (payload.new && payload.new.sheet_id) || (payload.old && payload.old.sheet_id);
       if (shId && shId === activeSchedId && PULS.user) selectSchedSheet(activeSchedId, true);

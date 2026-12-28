@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ПУЛЬС · ПБ2П</title>
+  <link rel="stylesheet" href="css/app.css">
+  <script src="https://jsdelivr.net"></script>
+</head>
+<body>
+
+  <!-- Верхняя панель -->
+  <div class="topbar">
+    <button class="menu-btn" onclick="toggleDrawer()" title="Открыть меню">WB</button>
+    <h1 id="page-title">ПУЛЬС · ПБ2П</h1>
+    <div id="user-profile-wrap" style="margin-left:auto; position:relative;">
+      <button class="btn-refresh" id="user-badge-btn" onclick="toggleProfileMenu(event)"
+              style="display:flex; align-items:center; gap:6px; border-color:#7c5cff;">
+        👤 <span id="user-badge-text">Вход…</span>
+        <span id="header-notes-badge" style="display:none; background:#ff4d4f; color:#fff; border-radius:99px; padding:1px 6px; font-size:11px; font-weight:800;">0</span>
+        <span style="font-size:10px; color:#8b93a7;">▼</span>
+      </button>
+      <div class="profile-menu" id="user-profile-menu">
+        <div class="nav-item" style="padding:10px 12px; font-size:14px; border-radius:8px; justify-content:space-between;" onclick="closeProfileMenu(); showView('my')">
+          <span>👤 Мой профиль</span>
+          <span id="menu-notes-badge" style="display:none; background:#ff4d4f; color:#fff; border-radius:99px; padding:1px 7px; font-size:11px; font-weight:800;">0</span>
+        </div>
+        <div class="nav-item" style="padding:10px 12px; font-size:14px; border-radius:8px;" onclick="closeProfileMenu(); openChangePinModal()">🔑 Сменить PIN</div>
+        <div style="height:1px; background:#2c3242; margin:4px 0;"></div>
+        <div class="nav-item" style="padding:10px 12px; font-size:14px; border-radius:8px; color:#ffb07c;" onclick="closeProfileMenu(); logoutAllDevices()">🚫 Выйти со всех устройств</div>
+        <div class="nav-item" style="padding:10px 12px; font-size:14px; border-radius:8px; color:#ff7875;" onclick="closeProfileMenu(); logoutCurrentUser()">🚪 Выйти</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Боковое меню -->
+  <div class="overlay" id="overlay" onclick="closeDrawer()"></div>
+  <div class="drawer" id="drawer">
+    <div class="drawer-label">Разделы</div>
+    <div class="nav-item" id="nav-plan" onclick="showView('plan')">🗺️ План мезонина</div>
+    <div class="nav-item" id="nav-sched" onclick="showView('sched')">📋 Графики</div>
+    <div class="nav-item" id="nav-trucks" onclick="showView('trucks')">🚛 Приёмка ТС</div>
+    <div class="nav-item" id="nav-reports" onclick="showView('reports')">📊 Отчёты</div>
+    <div class="nav-item" id="nav-barcode" onclick="showView('barcode')">🏷 Инфо по баркоду</div>
+    <div class="nav-item" id="nav-import" onclick="showView('import')">📥 Загрузить выгрузку</div>
+    <div class="nav-item" id="nav-roles" style="display:none" onclick="showView('roles')">⚙️ Управление приложением</div>
+  </div>
+
+  <!-- Приветственный экран -->
+  <div id="view-welcome" style="display:none">
+    <div style="display:flex; flex-direction:column; align-items:center; justify-content:center; min-height:68vh; text-align:center; padding:24px;">
+      <div style="font-size:44px; margin-bottom:12px;">🧭</div>
+      <div style="font-size:21px; font-weight:700; color:#fff; margin-bottom:8px;">Выберите нужный модуль в меню</div>
+      <div style="font-size:14px; color:#8b93a7; max-width:340px; line-height:1.5; margin-bottom:20px;">
+        Нажмите на кнопку <b>WB</b> в левом верхнем углу экрана, чтобы открыть нужный раздел работы.
+      </div>
+      <button class="btn-add" onclick="toggleDrawer()">☰ Открыть меню</button>
+    </div>
+  </div>
+
+  <!-- Раздел: Мой профиль и Заметки смены -->
+  <div id="view-my" style="display:none">
+    <div id="my-dashboard-body"><div class="empty">Загрузка профиля…</div></div>
+    <div class="panel" style="margin-top:14px;">
+      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:12px;">
+        <div>
+          <div style="font-size:17px; font-weight:800; color:#fff;">📌 Заметки смены / Передача ворот</div>
+          <div style="font-size:12px; color:#8b93a7; margin-top:2px;">Мгновенная синхронизация между сменами в реальном времени</div>
+        </div>
+        <button class="btn-refresh" onclick="loadShiftNotes()">⟳ Обновить</button>
+      </div>
+      <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px;">
+        <input class="search-input" id="sn-zone-input" style="max-width:210px; flex:0 1 210px;" placeholder="Участок / Ворота">
+        <input class="search-input" id="sn-text-input" style="flex:1; min-width:220px;" placeholder="Напишите сообщение для следующей смены…"
+               onkeydown="if(event.key==='Enter') submitNewShiftNote()">
+        <button class="btn-add" id="sn-add-btn" onclick="submitNewShiftNote()">📌 Оставить заметку</button>
+      </div>
+      <div id="shift-notes-list"><div class="empty">Загрузка заметок…</div></div>
+    </div>
+  </div>
+
+  <!-- Заглушки модулей (подключим по очереди) -->
+  <div id="view-plan" style="display:none"><div class="empty">Модуль «План мезонина» готов к подключению</div></div>
+  <div id="view-sched" style="display:none"><div class="empty">Модуль «Графики» готов к подключению</div></div>
+  <div id="view-trucks" style="display:none"><div class="empty">Модуль «Приёмка ТС» готов к подключению</div></div>
+  <div id="view-reports" style="display:none"><div class="empty">Модуль «Отчёты» готов к подключению</div></div>
+  <div id="view-barcode" style="display:none"><div class="empty">Модуль «Инфо по баркоду» готов к подключению</div></div>
+  <div id="view-import" style="display:none"><div class="empty">Модуль «Загрузить выгрузку» готов к подключению</div></div>
+  <div id="view-roles" style="display:none"><div class="empty">Модуль «Управление приложением» готов к подключению</div></div>
+
+  <!-- Окно смены личного PIN-кода -->
+  <div class="modal-overlay" id="pin-change-overlay" onclick="if(event.target===this) closeChangePinModal()">
+    <div class="modal">
+      <div class="modal-title">🔑 Смена личного PIN-кода</div>
+      <input id="pin-old-input" type="password" inputmode="numeric" placeholder="Текущий PIN-код">
+      <input id="pin-new-input" type="password" inputmode="numeric" placeholder="Новый PIN (минимум 4 символа)">
+      <input id="pin-confirm-input" type="password" inputmode="numeric" placeholder="Повторите новый PIN"
+             onkeydown="if(event.key==='Enter') submitChangePin()">
+      <div id="pin-change-err" style="font-size:13px; color:#ff7875; min-height:16px;"></div>
+      <button class="btn-add" id="pin-save-btn" onclick="submitChangePin()">✓ Сохранить новый PIN</button>
+      <button class="btn-refresh" style="width:100%;" onclick="closeChangePinModal()">Отмена</button>
+      <span class="modal-close" onclick="closeChangePinModal()">✕</span>
+    </div>
+  </div>
+
+  <!-- Стартовый экран авторизации -->
+  <div class="login-screen" id="login-screen">
+    <div class="login-card">
+      <div class="login-logo">WB</div>
+      <div style="font-size:20px; font-weight:800; color:#fff;">Невинномысск ПБ2П</div>
+      <div id="login-maint-banner" class="banner warn" style="display:none; font-weight:700;"></div>
+      <div style="font-size:13px; color:#8b93a7; margin-top:-4px;">Введите ваш бейдж (ID) или PIN-код</div>
+      <input class="login-input" id="login-code-input" type="password" inputmode="numeric"
+             placeholder="Бейдж / PIN" onkeydown="if(event.key==='Enter') submitLoginCode()">
+      <div id="login-error-msg" style="font-size:13px; color:#ff7875; min-height:18px;"></div>
+      <button class="btn-add" id="login-submit-btn" style="width:100%; font-size:16px; padding:12px;"
+              onclick="submitLoginCode()">Войти</button>
+    </div>
+  </div>
+
+  <script src="js/config.js"></script>
+  <script src="js/auth.js"></script>
+  <script src="js/profile.js"></script>
+</body>
+</html>

@@ -3,11 +3,6 @@ window.PULS_CFG = {
   SUPABASE_KEY: 'sb_publishable_Rrb6N9zpM96k4-ThFz0bCQ_tj6IvITk'
 };
 
-window.sb = window.supabase.createClient(
-  window.PULS_CFG.SUPABASE_URL,
-  window.PULS_CFG.SUPABASE_KEY
-);
-
 window.PULS = {
   user: null,
   appConfig: null,
@@ -87,4 +82,18 @@ window.PULS = {
     if (isNaN(d.getTime())) return String(isoOrDate || '');
     return `${this.pad(d.getDate())}.${this.pad(d.getMonth() + 1)}.${d.getFullYear()} ${this.pad(d.getHours())}:${this.pad(d.getMinutes())}`;
   }
+};
+
+window.ensureSupabaseReady = function () {
+  if (window.sb) return Promise.resolve(window.sb);
+  return new Promise((resolve, reject) => {
+    const s = document.createElement('script');
+    s.src = 'https://cdn.' + 'jsdelivr.net/npm/@supabase/supabase-js@2';
+    s.onload = () => {
+      window.sb = window.supabase.createClient(window.PULS_CFG.SUPABASE_URL, window.PULS_CFG.SUPABASE_KEY);
+      resolve(window.sb);
+    };
+    s.onerror = () => reject(new Error('Не удалось загрузить Supabase SDK'));
+    document.head.appendChild(s);
+  });
 };

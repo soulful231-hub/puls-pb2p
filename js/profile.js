@@ -105,8 +105,10 @@ async function closeShiftNote(id, btnEl) {
 }
 
 /* Мгновенное обновление заметок смены у всех пользователей через Realtime */
-sb.channel('notes-watch')
-  .on('postgres_changes', { event: '*', schema: 'public', table: 'shift_notes' }, () => {
-    if (PULS.user) loadShiftNotes();
-  })
-  .subscribe();
+window.ensureSupabaseReady().then(() => {
+  sb.channel('notes-watch')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'shift_notes' }, () => {
+      if (PULS.user) loadShiftNotes();
+    })
+    .subscribe();
+});

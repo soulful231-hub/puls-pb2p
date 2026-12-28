@@ -9,10 +9,7 @@ function renderTrucksModule() {
   const canManage = PULS.hasPerm('manage_trucks');
 
   root.innerHTML = `
-    <div class="floor-tabs">
-      <button class="btn-refresh" onclick="loadTrucksModuleData()">⟳ Обновить</button>
-      ${canManage ? '<button class="btn-refresh" style="border-color:#2ecc71;color:#2ecc71;" onclick="openTruckTypeModal(null)">➕ Новый вид ТС</button>' : ''}
-    </div>
+    ${canManage ? '<div class="floor-tabs"><button class="btn-refresh" style="border-color:#2ecc71;color:#2ecc71;" onclick="openTruckTypeModal(null)">➕ Новый вид ТС</button></div>' : ''}
     <div class="trucks-grid" id="trucks-cards-grid"></div>
     <div style="font-size:13px; color:#8b93a7; text-transform:uppercase; letter-spacing:1px; margin-bottom:10px;">Последние принятые ТС</div>
     <div id="trucks-recent-list"><div class="empty">Загрузка…</div></div>

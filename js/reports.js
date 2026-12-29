@@ -1,6 +1,7 @@
 let activeRepTab = 'occupancy';
 let occCache = [];
 let repTruckMode = 'last_1h';
+let occViewMode = 'bi';
 
 function renderReportsModule() {
   const root = document.getElementById('view-reports');
@@ -114,8 +115,12 @@ function copyTextEl(elId, btn) {
 
 function toggleOccScreenshotMode() {
   document.body.classList.toggle('screenshot-mode');
-  const exitBar = document.getElementById('occ-exit-shot-bar');
-  if (exitBar) exitBar.style.display = document.body.classList.contains('screenshot-mode') ? 'flex' : 'none';
+  paintOccupancySummary();
+}
+
+function setOccViewMode(mode) {
+  occViewMode = mode;
+  paintOccupancySummary();
 }
 
 function getOccColorByPct(pctNum) {
@@ -260,74 +265,180 @@ function paintOccupancySummary() {
   }).join('');
 
   const deg = Math.min(360, Math.round((totPctNum / 100) * 360));
+  const freePct = totCap ? ((totFree / totCap) * 100).toFixed(1) : '0.0';
 
-  box.innerHTML = `
-    <div id="occ-exit-shot-bar" style="display:${isShot ? 'flex' : 'none'}; max-width:680px; margin:0 auto 12px; justify-content:space-between; align-items:center; padding:8px 14px; background:#1b2132; border:1px solid #2c354d; border-radius:10px;">
-      <span style="font-size:13px;color:#8b93a7;">📸 Табличный режим скриншота</span>
-      <button class="btn-refresh" onclick="toggleOccScreenshotMode()">✕ Выйти из режима скриншота</button>
+  // Классическая сводка «Заполненность Полиметалл / ПБ2П» (как в старой таблице)
+  const classicTopCols = occCache.map(f => {
+    const cap = Number(f.capacity) || 0;
+    const fil = Number(f.filled) || 0;
+    const free = Math.max(0, cap - fil);
+    return `
+      <td style="padding:0;vertical-align:top;border:1px solid #35415c;min-width:145px;">
+        <div style="background:#263547;color:#fff;font-weight:800;padding:5px 8px;border-bottom:1px solid #35415c;">${PULS.esc(f.label)}</div>
+        <div style="background:#1c2536;color:#d6e2ff;padding:4px 8px;border-bottom:1px solid #2b354d;font-size:12px;">Вместимость - <b>${cap}</b></div>
+        <div style="background:#18202e;color:#fff;padding:4px 8px;border-bottom:1px solid #2b354d;font-size:12px;">Заполнено - <b>${fil}</b></div>
+        <div style="background:#1c2536;color:#9cd6ae;padding:4px 8px;font-size:12px;">Остаток - <b>${free}</b></div>
+      </td>`;
+  }).join('');
+
+  const classicRowsHtml = occCache.map(f => {
+    const cap = Number(f.capacity) || 0;
+    const fil = Number(f.filled) || 0;
+    const free = Math.max(0, cap - fil);
+    const pNum = cap ? (fil / cap) * 100 : 0;
+    const barCol = pNum >= 96 ? '#d9534f' : '#e6b84c';
+    return `
+      <tr>
+        <td class="num" style="font-weight:800;color:#fff;">${Number(f.floor_num)}</td>
+        <td class="num">${PULS.fmtInt(cap)}</td>
+        <td class="num" style="color:#fff;font-weight:700;">${PULS.fmtInt(fil)}</td>
+        <td class="num" style="color:#9cd6ae;font-weight:700;">${PULS.fmtInt(free)}</td>
+        <td class="num" style="font-weight:800;color:${barCol};">${pNum.toFixed(1).replace('.', ',')}%</td>
+        <td style="min-width:110px;">
+          <div style="background:#121620;border:1px solid #35415c;height:14px;border-radius:3px;overflow:hidden;">
+            <div style="width:${Math.min(100, pNum).toFixed(1)}%;height:100%;background:${barCol};"></div>
+          </div>
+        </td>
+      </tr>`;
+  }).join('');
+
+  const totBarCol = totPctNum >= 96 ? '#d9534f' : '#e6b84c';
+
+  const classicHtml = `
+    <div class="tbl-wrap" style="margin-bottom:14px;">
+      <div style="font-size:14px;font-weight:800;color:#fff;margin-bottom:6px;">Заполненность Полиметалл</div>
+      <table style="width:100%;border-collapse:collapse;">
+        <tr>${classicTopCols}</tr>
+      </table>
     </div>
 
-    <div class="panel" id="occ-shot-panel" style="margin-bottom:14px;">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:14px;">
-        <div>
-          <div style="font-size:19px;font-weight:800;color:#fff;">📊 Заполненность Невинномысск ПБ2П</div>
-          <div style="font-size:12px;color:#8b93a7;margin-top:2px;">Актуально на: ${PULS.esc(lastUpd)}</div>
-        </div>
-        <button class="btn-refresh no-print" onclick="toggleOccScreenshotMode()">📸 Режим скриншота</button>
-      </div>
-
-      <!-- Визуальный BI-блок (скрывается в табличном режиме скриншота) -->
-      <div class="occ-bi-only">
-        <div class="kpi-row">
-          <div class="kpi-card" style="--c:#7c5cff;"><div class="kpi-label">Общая вместимость</div><div class="kpi-val">${PULS.fmtInt(totCap)}</div><div class="kpi-sub">Паллетомест (1–6 эт.)</div></div>
-          <div class="kpi-card" style="--c:#4ecdc4;"><div class="kpi-label">Заполнено мест</div><div class="kpi-val">${PULS.fmtInt(totFil)}</div><div class="kpi-sub">Занято товаром</div></div>
-          <div class="kpi-card" style="--c:#2ecc71;"><div class="kpi-label">Свободно мест</div><div class="kpi-val" style="color:#2ecc71;">${PULS.fmtInt(totFree)}</div><div class="kpi-sub">Доступно под размещение</div></div>
-          <div class="kpi-card" style="--c:${mainColor};"><div class="kpi-label">Загрузка склада</div><div class="kpi-val" style="color:${mainColor};">${totPct}%</div><div class="kpi-sub">${totPctNum >= 96 ? 'Критическая загрузка' : totPctNum >= 90 ? 'Высокая загрузка' : 'Нормальная загрузка'}</div></div>
-        </div>
-
-        <div class="occ-bi-grid">
-          <div class="panel" style="background:#151a28;margin-bottom:0;">
-            <div style="font-size:14px;font-weight:700;color:#fff;margin-bottom:12px;">Загрузка по этажам (1–6 этажи)</div>
-            ${barsHtml}
-          </div>
-
-          <div class="panel" style="background:#151a28;margin-bottom:0;display:flex;flex-direction:column;justify-content:center;">
-            <div style="font-size:14px;font-weight:700;color:#fff;margin-bottom:10px;text-align:center;">Соотношение мест ПБ2П</div>
-            <div class="occ-donut-wrap">
-              <div class="occ-donut" style="background:conic-gradient(${mainColor} 0deg ${deg}deg, #262f45 ${deg}deg 360deg);">
-                <div class="occ-donut-hole">
-                  <div style="font-size:22px;font-weight:800;color:${mainColor};">${totPct}%</div>
-                  <div style="font-size:11px;color:#8b93a7;">заполнено</div>
-                </div>
-              </div>
-              <div style="font-size:13px;line-height:1.8;">
-                <div><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${mainColor};margin-right:6px;"></span>Занято: <b>${PULS.fmtInt(totFil)}</b></div>
-                <div><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:#262f45;border:1px solid #49577a;margin-right:6px;"></span>Свободно: <b style="color:#2ecc71;">${PULS.fmtInt(totFree)}</b></div>
-                <div><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:#7c5cff;margin-right:6px;"></span>Всего: <b>${PULS.fmtInt(totCap)}</b></div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- Классическая таблица (остаётся в режиме скриншота) -->
+    <div style="display:grid;grid-template-columns:minmax(0, 1.55fr) minmax(240px, 0.85fr);gap:14px;align-items:start;">
       <div class="tbl-wrap">
-        <table class="tbl">
+        <div style="font-size:13px;font-weight:800;color:#c9d6ff;margin-bottom:6px;">Сводная по этажам</div>
+        <table class="tbl" style="font-size:12px;">
           <thead>
-            <tr><th>Этаж</th><th class="num">Вместимость</th><th class="num">Заполнено</th><th class="num">Свободно</th><th class="num">Загрузка %</th></tr>
+            <tr style="background:#263547;">
+              <th>Этаж</th>
+              <th class="num">Вместимость</th>
+              <th class="num">Заполнено</th>
+              <th class="num">Остаток мест</th>
+              <th class="num">Готовность</th>
+              <th>Прогресс</th>
+            </tr>
           </thead>
           <tbody>
-            ${tableRowsHtml}
-            <tr style="background:#151a28;font-weight:800;">
-              <td>ИТОГО ПБ2П</td>
+            ${classicRowsHtml}
+            <tr style="background:#222c40;font-weight:800;">
+              <td>Итого</td>
               <td class="num">${PULS.fmtInt(totCap)}</td>
               <td class="num" style="color:#fff;">${PULS.fmtInt(totFil)}</td>
-              <td class="num" style="color:#2ecc71;">${PULS.fmtInt(totFree)}</td>
-              <td class="num" style="color:${mainColor};">${totPct}%</td>
+              <td class="num" style="color:#9cd6ae;">${PULS.fmtInt(totFree)}</td>
+              <td class="num" style="color:${totBarCol};">${totPct.replace('.', ',')}%</td>
+              <td>
+                <div style="background:#121620;border:1px solid #35415c;height:14px;border-radius:3px;overflow:hidden;">
+                  <div style="width:${Math.min(100, totPctNum).toFixed(1)}%;height:100%;background:${totBarCol};"></div>
+                </div>
+              </td>
             </tr>
           </tbody>
         </table>
       </div>
+
+      <div class="tbl-wrap">
+        <div style="font-size:13px;font-weight:800;color:transparent;margin-bottom:6px;user-select:none;">.</div>
+        <table class="tbl" style="font-size:12px;">
+          <thead>
+            <tr style="background:#1c3b4d;">
+              <th colspan="2" style="color:#fff;">Итого по ПБ2П</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td>Вместимость</td><td class="num" style="font-weight:800;color:#fff;">${PULS.fmtInt(totCap)}</td></tr>
+            <tr><td>Заполнено</td><td class="num" style="font-weight:800;color:#fff;">${PULS.fmtInt(totFil)}</td></tr>
+            <tr><td>Остаток мест</td><td class="num" style="font-weight:800;color:#9cd6ae;">${PULS.fmtInt(totFree)}</td></tr>
+            <tr><td>Заполненность</td><td class="num" style="font-weight:800;color:${totBarCol};">${totPct.replace('.', ',')}%</td></tr>
+            <tr><td>Свободно</td><td class="num" style="font-weight:800;color:#9cd6ae;">${freePct.replace('.', ',')}%</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  `;
+
+  const biHtml = `
+    <div class="kpi-row" style="${isShot ? 'gap:8px;margin-bottom:10px;' : ''}">
+      <div class="kpi-card" style="--c:#7c5cff;${isShot ? 'padding:8px 10px;' : ''}"><div class="kpi-label">Общая вместимость</div><div class="kpi-val" style="${isShot ? 'font-size:18px;' : ''}">${PULS.fmtInt(totCap)}</div><div class="kpi-sub">Паллетомест (1–6 эт.)</div></div>
+      <div class="kpi-card" style="--c:#4ecdc4;${isShot ? 'padding:8px 10px;' : ''}"><div class="kpi-label">Заполнено мест</div><div class="kpi-val" style="${isShot ? 'font-size:18px;' : ''}">${PULS.fmtInt(totFil)}</div><div class="kpi-sub">Занято товаром</div></div>
+      <div class="kpi-card" style="--c:#2ecc71;${isShot ? 'padding:8px 10px;' : ''}"><div class="kpi-label">Свободно мест</div><div class="kpi-val" style="color:#2ecc71;${isShot ? 'font-size:18px;' : ''}">${PULS.fmtInt(totFree)}</div><div class="kpi-sub">Доступно под размещение</div></div>
+      <div class="kpi-card" style="--c:${mainColor};${isShot ? 'padding:8px 10px;' : ''}"><div class="kpi-label">Загрузка склада</div><div class="kpi-val" style="color:${mainColor};${isShot ? 'font-size:18px;' : ''}">${totPct}%</div><div class="kpi-sub">${totPctNum >= 96 ? 'Критическая загрузка' : totPctNum >= 90 ? 'Высокая загрузка' : 'Нормальная загрузка'}</div></div>
+    </div>
+
+    <div class="occ-bi-grid" style="${isShot ? 'gap:10px;margin-bottom:10px;' : ''}">
+      <div class="panel" style="background:#151a28;margin-bottom:0;${isShot ? 'padding:10px 12px;' : ''}">
+        <div style="font-size:13px;font-weight:700;color:#fff;margin-bottom:${isShot ? '8px' : '12px'};">Загрузка по этажам (1–6 этажи)</div>
+        ${barsHtml}
+      </div>
+
+      <div class="panel" style="background:#151a28;margin-bottom:0;display:flex;flex-direction:column;justify-content:center;${isShot ? 'padding:10px 12px;' : ''}">
+        <div style="font-size:13px;font-weight:700;color:#fff;margin-bottom:8px;text-align:center;">Соотношение мест ПБ2П</div>
+        <div class="occ-donut-wrap">
+          <div class="occ-donut" style="${isShot ? 'width:105px;height:105px;' : ''}background:conic-gradient(${mainColor} 0deg ${deg}deg, #262f45 ${deg}deg 360deg);">
+            <div class="occ-donut-hole" style="${isShot ? 'width:72px;height:72px;' : ''}">
+              <div style="font-size:${isShot ? '18px' : '22px'};font-weight:800;color:${mainColor};">${totPct}%</div>
+              <div style="font-size:10px;color:#8b93a7;">заполнено</div>
+            </div>
+          </div>
+          <div style="font-size:12px;line-height:1.7;">
+            <div><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${mainColor};margin-right:6px;"></span>Занято: <b>${PULS.fmtInt(totFil)}</b></div>
+            <div><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:#262f45;border:1px solid #49577a;margin-right:6px;"></span>Свободно: <b style="color:#2ecc71;">${PULS.fmtInt(totFree)}</b></div>
+            <div><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:#7c5cff;margin-right:6px;"></span>Всего: <b>${PULS.fmtInt(totCap)}</b></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="tbl-wrap">
+      <table class="tbl" style="${isShot ? 'font-size:12px;' : ''}">
+        <thead>
+          <tr><th>Этаж</th><th class="num">Вместимость</th><th class="num">Заполнено</th><th class="num">Свободно</th><th class="num">Загрузка %</th></tr>
+        </thead>
+        <tbody>
+          ${tableRowsHtml}
+          <tr style="background:#151a28;font-weight:800;">
+            <td>ИТОГО ПБ2П</td>
+            <td class="num">${PULS.fmtInt(totCap)}</td>
+            <td class="num" style="color:#fff;">${PULS.fmtInt(totFil)}</td>
+            <td class="num" style="color:#2ecc71;">${PULS.fmtInt(totFree)}</td>
+            <td class="num" style="color:${mainColor};">${totPct}%</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  `;
+
+  box.innerHTML = `
+    <div id="occ-exit-shot-bar" style="display:${isShot ? 'flex' : 'none'}; max-width:960px; margin:0 auto 10px; justify-content:space-between; align-items:center; padding:6px 12px; background:#1b2132; border:1px solid #2c354d; border-radius:10px;">
+      <span style="font-size:12px;color:#8b93a7;">📸 Компактный режим скриншота</span>
+      <div style="display:flex;gap:8px;align-items:center;">
+        <button class="btn-refresh ${occViewMode === 'bi' ? 'active-tool' : ''}" style="padding:4px 10px;font-size:12px;" onclick="setOccViewMode('bi')">📊 BI-вид</button>
+        <button class="btn-refresh ${occViewMode === 'classic' ? 'active-tool' : ''}" style="padding:4px 10px;font-size:12px;" onclick="setOccViewMode('classic')">📋 Классическая сводка</button>
+        <button class="btn-refresh" style="padding:4px 10px;font-size:12px;" onclick="toggleOccScreenshotMode()">✕ Выйти</button>
+      </div>
+    </div>
+
+    <div class="panel" id="occ-shot-panel" style="margin-bottom:14px;${isShot ? 'padding:12px 14px;' : ''}">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:${isShot ? '10px' : '14px'};">
+        <div>
+          <div style="font-size:${isShot ? '16px' : '19px'};font-weight:800;color:#fff;">📊 Заполненность Невинномысск ПБ2П</div>
+          <div style="font-size:11px;color:#8b93a7;margin-top:2px;">Актуально на: ${PULS.esc(lastUpd)}</div>
+        </div>
+        <div class="no-print" style="display:flex;gap:8px;flex-wrap:wrap;">
+          <button class="btn-refresh ${occViewMode === 'bi' ? 'active-tool' : ''}" onclick="setOccViewMode('bi')">📊 BI-дашборд</button>
+          <button class="btn-refresh ${occViewMode === 'classic' ? 'active-tool' : ''}" onclick="setOccViewMode('classic')">📋 Классическая сводка</button>
+          <button class="btn-refresh" onclick="toggleOccScreenshotMode()">📸 Режим скриншота</button>
+        </div>
+      </div>
+
+      ${occViewMode === 'classic' ? classicHtml : biHtml}
     </div>
   `;
 }

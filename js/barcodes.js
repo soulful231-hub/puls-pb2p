@@ -1,6 +1,7 @@
-let bcMode = 'poteri';
-let bcLastResults = [];
+let bcHandsCount = 1;
 let bcLastQuery = '';
+let bcLossItems = [];
+let bcRemoteItems = [];
 
 function renderBarcodeModule() {
   const root = document.getElementById('view-barcode');
@@ -8,20 +9,34 @@ function renderBarcodeModule() {
   const showHist = PULS.hasPerm('bc_history');
 
   root.innerHTML = `
-    <div class="floor-tabs">
-      <button class="floor-tab ${bcMode === 'poteri' ? 'active' : ''}" id="bc-tab-poteri" onclick="switchBcMode('poteri')">📦 Потери</button>
-      <button class="floor-tab ${bcMode === 'udalenka' ? 'active' : ''}" id="bc-tab-udalenka" onclick="switchBcMode('udalenka')">🌐 Удалёнка</button>
+    <div class="panel" style="padding:12px 14px;">
+      <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
+        <input class="search-input" id="bc-inp" style="flex:1;min-width:220px;font-size:16px;font-weight:700;"
+               placeholder="Сканируйте или введите баркод / ШК…"
+               onkeydown="if(event.key==='Enter') searchBarcode(true)">
+
+        <div style="display:flex;align-items:center;gap:8px;background:#12151c;border:1px solid #2c3242;border-radius:10px;padding:6px 12px;">
+          <span style="font-size:12px;color:#8b93a7;">На руках:</span>
+          <button type="button" onclick="changeBcHands(-1)"
+                  style="width:26px;height:26px;border-radius:50%;border:none;background:#ff8c42;color:#12151c;font-weight:900;font-size:16px;cursor:pointer;">−</button>
+          <span id="bc-hands-val" style="min-width:20px;text-align:center;font-weight:800;font-size:15px;color:#fff;">${bcHandsCount}</span>
+          <button type="button" onclick="changeBcHands(1)"
+                  style="width:26px;height:26px;border-radius:50%;border:none;background:#ff8c42;color:#12151c;font-weight:900;font-size:16px;cursor:pointer;">+</button>
+        </div>
+
+        <button class="btn-add" onclick="searchBarcode(true)">● Проверить</button>
+        <button class="btn-refresh" onclick="clearBarcodeSearch()">✕ Очистить</button>
+      </div>
     </div>
-    <div class="bar">
-      <input class="search-input" id="bc-inp" placeholder="Сканируйте или введите баркод / ШК…" onkeydown="if(event.key==='Enter') searchBarcode()">
-      <button class="btn-add" onclick="searchBarcode()">🔍 Найти</button>
+
+    <div id="bc-result-box">
+      <div class="empty">Отсканируйте баркод для одновременной проверки по «Потерям» и «Удалёнке»</div>
     </div>
-    <div id="bc-result-box"><div class="empty">Отсканируйте баркод для проверки</div></div>
 
     ${showHist ? `
       <div style="margin-top:20px;">
         <div style="margin-bottom:10px;">
-          <b style="font-size:13px;color:#8b93a7;text-transform:uppercase;">История действий по баркодам</b>
+          <b style="font-size:12px;color:#8b93a7;letter-spacing:0.6px;text-transform:uppercase;">История действий (из журнала)</b>
         </div>
         <div id="bc-hist-box"></div>
       </div>
@@ -29,90 +44,205 @@ function renderBarcodeModule() {
   `;
 
   if (showHist) loadBcHistory();
-  setTimeout(() => document.getElementById('bc-inp').focus(), 50);
+  setTimeout(() => {
+    const inp = document.getElementById('bc-inp');
+    if (inp) inp.focus();
+  }, 50);
 }
 
-function switchBcMode(m) {
-  bcMode = m;
-  document.getElementById('bc-tab-poteri').classList.toggle('active', m === 'poteri');
-  document.getElementById('bc-tab-udalenka').classList.toggle('active', m === 'udalenka');
-  if (bcLastQuery) searchBarcode();
+function changeBcHands(delta) {
+  bcHandsCount = Math.max(1, Math.min(50, bcHandsCount + delta));
+  const el = document.getElementById('bc-hands-val');
+  if (el) el.textContent = String(bcHandsCount);
+  if (bcLastQuery) paintBarcodeCards();
 }
 
-async function searchBarcode() {
-  const q = document.getElementById('bc-inp').value.trim();
+function clearBarcodeSearch() {
+  bcLastQuery = '';
+  bcLossItems = [];
+  bcRemoteItems = [];
+  bcHandsCount = 1;
+  const inp = document.getElementById('bc-inp');
+  if (inp) { inp.value = ''; inp.focus(); }
+  const hv = document.getElementById('bc-hands-val');
+  if (hv) hv.textContent = '1';
   const box = document.getElementById('bc-result-box');
-  if (!q) return;
-  bcLastQuery = q;
-  box.innerHTML = '<div class="empty">Поиск в базе…</div>';
+  if (box) box.innerHTML = '<div class="empty">Отсканируйте баркод для одновременной проверки по «Потерям» и «Удалёнке»</div>';
+}
 
-  const { data } = await sb.from('barcodes_items')
+async function searchBarcode(logSearchEvent) {
+  const inp = document.getElementById('bc-inp');
+  const q = inp ? inp.value.trim() : bcLastQuery;
+  const box = document.getElementById('bc-result-box');
+  if (!q || !box) return;
+  bcLastQuery = q;
+
+  box.innerHTML = '<div class="empty">Проверка по базам «Потери» и «Удалёнка»…</div>';
+
+  const { data, error } = await sb.from('barcodes_items')
     .select('*')
-    .eq('mode', bcMode)
     .or(`barcode.eq.${q},shk.eq.${q},sticker_id.eq.${q}`);
 
-  bcLastResults = data || [];
-  if (!bcLastResults.length) {
-    box.innerHTML = `<div class="banner warn">Баркод <b>${PULS.esc(q)}</b> не найден в разделе «${bcMode === 'poteri' ? 'Потери' : 'Удалёнка'}».</div>`;
+  if (error) {
+    box.innerHTML = `<div class="banner warn">Ошибка поиска: ${PULS.esc(error.message)}</div>`;
     return;
   }
 
-  const active = bcLastResults.filter(r => !r.is_done);
-  const first = bcLastResults[0];
+  const all = data || [];
+  bcLossItems = all.filter(r => r.mode === 'poteri');
+  bcRemoteItems = all.filter(r => r.mode === 'udalenka');
 
-  box.innerHTML = `
-    <div class="panel">
-      <div style="font-size:12px;color:#8b93a7;">Баркод: <b style="color:#fff;">${PULS.esc(first.barcode)}</b> · Найдено позиций: <b>${bcLastResults.length}</b> (неоклеено: <b style="color:#4ecdc4;">${active.length}</b>)</div>
-      <div style="font-size:18px;font-weight:800;color:#fff;margin:6px 0;">${PULS.esc(first.item_name || 'Товар без названия')}</div>
-      ${first.mx_cell ? `<div style="font-size:13px;color:#6fa8ff;margin-bottom:8px;">📍 МХ: <b>${PULS.esc(first.mx_cell)}</b></div>` : ''}
-      <div style="font-size:12px;color:#8b93a7;margin-bottom:12px;">ШК: ${bcLastResults.map(r => `<span style="${r.is_done ? 'text-decoration:line-through;opacity:0.5;' : 'color:#fff;font-weight:700;'}">${PULS.esc(r.shk)}</span>`).join(', ')}</div>
-      ${active.length
-        ? `<button class="btn-add" style="background:#2ecc71;color:#0a0e1a;font-weight:800;" onclick="markBarcodesDone()">✓ Оклеить (${active.length} шт.)</button>`
-        : `<div class="banner ok">✅ Все экземпляры этого баркода уже оклеены!</div>`
-      }
+  paintBarcodeCards();
+
+  if (logSearchEvent) {
+    const sample = bcLossItems[0] || bcRemoteItems[0];
+    const badges = [];
+    if (bcLossItems.length) badges.push(`Потери: ${bcLossItems.length}`);
+    if (bcRemoteItems.length) badges.push(`Удалёнка: ${bcRemoteItems.length}`);
+    await sb.from('barcodes_log').insert({
+      action: 'Поиск',
+      barcode: sample ? sample.barcode : q,
+      item_name: sample ? (sample.item_name || '') : 'Не найдено',
+      mode_label: badges.length ? badges.join(' · ') : 'Не найдено',
+      items_count: all.length,
+      sticker_ids: [],
+      status: 'Активно',
+      actor: PULS.signature()
+    });
+    if (PULS.hasPerm('bc_history')) loadBcHistory();
+  }
+}
+
+function renderSingleBcCard(type, items) {
+  const isLoss = type === 'poteri';
+  const title = isLoss ? '📦 Потери' : '🚚 Удалёнка';
+  const hasAny = items.length > 0;
+  const cardCls = hasAny ? (isLoss ? 'bc-card active-loss' : 'bc-card active-remote') : 'bc-card dimmed';
+
+  const freeList = items.filter(r => !r.is_done);
+  const doneList = items.filter(r => r.is_done);
+  const takeCount = Math.min(bcHandsCount, freeList.length);
+
+  const badgeHtml = hasAny
+    ? `<span style="background:rgba(46,204,113,0.16);border:1px solid #2ecc71;color:#2ecc71;padding:3px 10px;border-radius:8px;font-size:12px;font-weight:800;">Есть: Да</span>`
+    : `<span style="background:rgba(139,147,167,0.12);border:1px solid #353f59;color:#8b93a7;padding:3px 10px;border-radius:8px;font-size:12px;font-weight:700;">Есть: Нет</span>`;
+
+  const optionsHtml = freeList.length
+    ? freeList.map((r, idx) => `<option value="${r.id}" ${idx === 0 ? 'selected' : ''}>${PULS.esc(r.shk)}${r.mx_cell ? ' · МХ: ' + PULS.esc(r.mx_cell) : ''}</option>`).join('')
+    : `<option value="">Нет свободных ШК</option>`;
+
+  const actionBtnHtml = freeList.length
+    ? `<button class="btn-add" style="padding:9px 16px;font-weight:800;" onclick="markBcModeDone('${type}')">🏷 Оклеить (${takeCount} шт.)</button>`
+    : (hasAny ? `<div style="font-size:12px;color:#2ecc71;font-weight:700;">✓ Все экземпляры оклеены</div>` : `<div style="font-size:12px;color:#8b93a7;">В этом разделе совпадений нет</div>`);
+
+  return `
+    <div class="${cardCls}">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:14px;">
+        <div style="font-size:17px;font-weight:800;color:#fff;">${title}</div>
+        ${badgeHtml}
+      </div>
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px;">
+        <div style="background:#121622;border:1px solid #272f45;border-radius:10px;padding:10px 12px;text-align:center;">
+          <div style="font-size:11px;color:#8b93a7;margin-bottom:4px;">НЕ оклеено</div>
+          <div style="font-size:20px;font-weight:800;color:${freeList.length ? '#ff8c42' : '#8b93a7'};">${freeList.length}</div>
+        </div>
+        <div style="background:#121622;border:1px solid #272f45;border-radius:10px;padding:10px 12px;text-align:center;">
+          <div style="font-size:11px;color:#8b93a7;margin-bottom:4px;">Оклеено</div>
+          <div style="font-size:20px;font-weight:800;color:#fff;">${doneList.length}</div>
+        </div>
+      </div>
+
+      <div style="font-size:12px;color:#8b93a7;margin-bottom:6px;">
+        Кандидаты на оклейку (${takeCount} из ${freeList.length} своб.):
+      </div>
+      <select id="bc-cand-${type}" class="search-input" style="width:100%;margin-bottom:12px;font-family:Consolas,monospace;font-weight:700;" ${freeList.length ? '' : 'disabled'}>
+        ${optionsHtml}
+      </select>
+
+      <div>${actionBtnHtml}</div>
     </div>
   `;
 }
 
-async function markBarcodesDone() {
-  const active = bcLastResults.filter(r => !r.is_done);
-  if (!active.length) return;
-  const ids = active.map(r => r.id);
-  const shks = active.map(r => r.shk);
+function paintBarcodeCards() {
+  const box = document.getElementById('bc-result-box');
+  if (!box) return;
+
+  const sample = bcLossItems[0] || bcRemoteItems[0];
+  const displayBc = sample ? sample.barcode : bcLastQuery;
+  const displayName = sample && sample.item_name ? `(${PULS.esc(sample.item_name)})` : '(Товар не найден ни в одной базе)';
+
+  box.innerHTML = `
+    <div style="font-size:14px;margin:6px 0 4px;">
+      <span style="color:#6fa8ff;font-weight:800;">Баркод: ${PULS.esc(displayBc)}</span>
+      <span style="color:#8b93a7;margin-left:6px;">${displayName}</span>
+    </div>
+    <div class="bc-cards-grid">
+      ${renderSingleBcCard('poteri', bcLossItems)}
+      ${renderSingleBcCard('udalenka', bcRemoteItems)}
+    </div>
+  `;
+}
+
+async function markBcModeDone(type) {
+  const list = type === 'poteri' ? bcLossItems : bcRemoteItems;
+  const freeList = list.filter(r => !r.is_done);
+  if (!freeList.length) return;
+
+  const sel = document.getElementById('bc-cand-' + type);
+  const chosenId = sel ? sel.value : '';
+  const ordered = chosenId
+    ? [freeList.find(r => String(r.id) === String(chosenId))].filter(Boolean).concat(freeList.filter(r => String(r.id) !== String(chosenId)))
+    : freeList;
+
+  const toMark = ordered.slice(0, Math.min(bcHandsCount, ordered.length));
+  const ids = toMark.map(r => r.id);
+  const shks = toMark.map(r => r.shk);
+  const modeLabel = type === 'poteri' ? 'Потери' : 'Удалёнка';
 
   await sb.from('barcodes_items').update({ is_done: true, done_at: new Date().toISOString() }).in('id', ids);
   await sb.from('barcodes_log').insert({
-    action: 'Оклейка',
-    barcode: active[0].barcode,
-    item_name: active[0].item_name,
-    mode_label: bcMode === 'poteri' ? 'Потери' : 'Удалёнка',
-    items_count: active.length,
+    action: `Оклейка · ${modeLabel}`,
+    barcode: toMark[0].barcode,
+    item_name: toMark[0].item_name || '',
+    mode_label: modeLabel,
+    items_count: toMark.length,
     sticker_ids: shks,
     status: 'Активно',
     actor: PULS.signature()
   });
 
-  searchBarcode();
+  await searchBarcode(false);
   if (PULS.hasPerm('bc_history')) loadBcHistory();
 }
 
 async function loadBcHistory() {
   const box = document.getElementById('bc-hist-box');
   if (!box) return;
-  const { data } = await sb.from('barcodes_log').select('*').order('created_at', { ascending: false }).limit(25);
+  const { data } = await sb.from('barcodes_log').select('*').order('created_at', { ascending: false }).limit(30);
   const canUndo = PULS.hasPerm('undo_barcode');
 
   box.innerHTML = (data || []).map(h => {
     const isReverted = h.status === 'Отменено';
-    const undoBtn = (canUndo && !isReverted)
-      ? `<button class="btn-danger" style="padding:5px 10px;font-size:12px;" onclick="undoBcAction('${h.id}')">↩ Вернуть</button>`
+    const hasShks = Array.isArray(h.sticker_ids) && h.sticker_ids.length > 0;
+    const undoBtn = (canUndo && !isReverted && hasShks)
+      ? `<button class="btn-danger" style="padding:4px 10px;font-size:12px;" onclick="undoBcAction('${h.id}')">↩ Вернуть</button>`
       : (isReverted ? '<span style="font-size:12px;color:#ff9b9b;">Отменено</span>' : '');
+    const shkPreview = hasShks
+      ? `<div style="font-size:11px;color:#8b93a7;font-family:Consolas,monospace;margin-top:3px;">ID: ${PULS.esc(h.sticker_ids.join(', '))}</div>`
+      : '';
+
     return `
       <div class="log-row" style="${isReverted ? 'opacity:0.5;' : ''}">
-        <div>
-          <span style="font-size:12px;color:#6fa8ff;">${PULS.esc(PULS.fmtDateTime(h.created_at))}</span>
-          <b>${PULS.esc(h.barcode)}</b> · ${PULS.esc(h.item_name)} (${h.items_count} шт., ${PULS.esc(h.mode_label)})
-          <span style="font-size:12px;color:#8b93a7;">· 👤 ${PULS.esc(PULS.formatActor(h.actor))}</span>
+        <div style="flex:1;min-width:220px;">
+          <span style="font-size:12px;color:#6fa8ff;font-family:Consolas,monospace;">${PULS.esc(PULS.fmtDateTime(h.created_at))}</span>
+          <span style="font-size:12px;color:#8b93a7;margin-left:6px;">👤 ${PULS.esc(PULS.formatActor(h.actor))}</span>
+          <span style="color:#4ecdc4;font-weight:700;margin-left:6px;">[${PULS.esc(h.action || 'Оклейка')}]</span>
+          <b style="color:#fff;margin-left:4px;">${PULS.esc(h.barcode)}</b>
+          <span style="color:#8b93a7;">· ${PULS.esc(h.item_name || '')}</span>
+          <span style="background:rgba(46,204,113,0.16);border:1px solid #2ecc71;color:#2ecc71;padding:1px 7px;border-radius:6px;font-size:11px;font-weight:700;margin-left:6px;">${PULS.esc(h.mode_label || '')}</span>
+          ${shkPreview}
         </div>
         <div>${undoBtn}</div>
       </div>
@@ -128,80 +258,129 @@ async function undoBcAction(logId) {
     await sb.from('barcodes_items').update({ is_done: false, done_at: null }).in('shk', row.sticker_ids);
   }
   await sb.from('barcodes_log').update({ status: 'Отменено' }).eq('id', logId);
+  await sb.from('barcodes_log').insert({
+    action: `Возврат · ${row.mode_label || ''}`,
+    barcode: row.barcode,
+    item_name: row.item_name || '',
+    mode_label: row.mode_label || '',
+    items_count: (row.sticker_ids || []).length,
+    sticker_ids: [],
+    status: 'Активно',
+    actor: PULS.signature()
+  });
   loadBcHistory();
-  if (bcLastQuery) searchBarcode();
+  if (bcLastQuery) searchBarcode(false);
 }
 
-/* ── Модуль: Загрузить выгрузку (Excel / CSV) ── */
+/* ── Модуль: Загрузить выгрузку (автоопределение Потери / Удалёнка) ── */
 function renderImportModule() {
   const root = document.getElementById('view-import');
   if (!root) return;
 
   root.innerHTML = `
-    <div class="panel" style="max-width:560px;">
-      <div style="font-size:17px;font-weight:800;margin-bottom:8px;">📥 Загрузка выгрузки в базу баркодов</div>
-      <div style="font-size:13px;color:#8b93a7;margin-bottom:12px;">Выберите раздел и файл Excel (.xlsx / .xls) или CSV со столбцами ШК, Баркод, Наименование, МХ.</div>
-      <div class="bar">
-        <select id="imp-mode" class="search-input">
-          <option value="poteri">📦 Потери</option>
-          <option value="udalenka">🌐 Удалёнка</option>
-        </select>
-        <input type="file" id="imp-file" accept=".xlsx,.xls,.csv" class="search-input">
+    <div class="panel" style="max-width:620px;">
+      <div style="font-size:17px;font-weight:800;margin-bottom:6px;">📥 Загрузка выгрузки в базу баркодов</div>
+      <div style="font-size:13px;color:#8b93a7;margin-bottom:14px;">
+        Выберите один или несколько файлов Excel (.xlsx / .xls) или CSV — система сама определит, какие данные относятся к <b>«Потерям»</b>, а какие к <b>«Удалёнке»</b>.
       </div>
-      <button class="btn-add" id="imp-btn" onclick="processExcelImport()">🚀 Загрузить в базу</button>
-      <div id="imp-status" style="margin-top:12px;font-size:13px;color:#4ecdc4;"></div>
+      <div class="bar">
+        <input type="file" id="imp-file" accept=".xlsx,.xls,.csv" multiple class="search-input">
+      </div>
+      <button class="btn-add" id="imp-btn" onclick="processExcelImport()">🚀 Загрузить и распределить автоматически</button>
+      <div id="imp-status" style="margin-top:12px;font-size:13px;color:#4ecdc4;line-height:1.5;"></div>
     </div>
   `;
 }
 
-function ensureSheetJs() {
-  if (window.XLSX) return Promise.resolve();
-  return new Promise((res, rej) => {
-    const s = document.createElement('script');
-    s.src = 'https://cdn.' + 'sheetjs.com';
-    s.onload = res;
-    s.onerror = rej;
-    document.head.appendChild(s);
+function detectImportTargetMode(fileName, sheetName, headerRow) {
+  const hay = `${fileName} ${sheetName} ${(headerRow || []).join(' ')}`.toLowerCase();
+  if (hay.includes('удален') || hay.includes('удалён') || hay.includes('remote') || hay.includes('удал')) {
+    return 'udalenka';
+  }
+  if (hay.includes('потер') || hay.includes('loss') || hay.includes('утер')) {
+    return 'poteri';
+  }
+  // Если в названии не указано явно, смотрим по типичным колонкам: в удалёнке обычно есть МХ / ячейка хранения
+  const hasMxCol = (headerRow || []).some(h => /мх|место|ячейк|склад|зона/i.test(String(h || '')));
+  return hasMxCol ? 'udalenka' : 'poteri';
+}
+
+function detectColumnsMap(headerRow) {
+  let idxShk = -1, idxBc = -1, idxName = -1, idxMx = -1;
+  (headerRow || []).forEach((raw, idx) => {
+    const h = String(raw || '').trim().toLowerCase();
+    if (!h) return;
+    if (idxShk === -1 && (h === 'шк' || h.includes('стикер') || h.includes('shk'))) idxShk = idx;
+    else if (idxBc === -1 && (h.includes('баркод') || h.includes('штрих') || h.includes('barcode') || h === 'бк')) idxBc = idx;
+    else if (idxName === -1 && (h.includes('наимен') || h.includes('товар') || h.includes('предмет') || h.includes('name'))) idxName = idx;
+    else if (idxMx === -1 && (h === 'мх' || h.includes('место') || h.includes('ячейк') || h.includes('mx'))) idxMx = idx;
   });
+  return {
+    shk: idxShk !== -1 ? idxShk : 0,
+    bc: idxBc !== -1 ? idxBc : 1,
+    name: idxName !== -1 ? idxName : 2,
+    mx: idxMx !== -1 ? idxMx : 3
+  };
 }
 
 async function processExcelImport() {
   const fileInp = document.getElementById('imp-file');
   const st = document.getElementById('imp-status');
   const btn = document.getElementById('imp-btn');
-  const mode = document.getElementById('imp-mode').value;
-  if (!fileInp.files || !fileInp.files[0]) { alert('Выберите файл'); return; }
+  if (!fileInp.files || !fileInp.files.length) { alert('Выберите хотя бы один файл'); return; }
+  if (!window.XLSX) { alert('Библиотека Excel ещё загружается, попробуйте через пару секунд'); return; }
 
   btn.disabled = true;
-  st.textContent = 'Чтение файла…';
-  await ensureSheetJs();
+  st.textContent = 'Анализ файлов…';
 
-  const buf = await fileInp.files[0].arrayBuffer();
-  const wb = XLSX.read(buf, { type: 'array' });
-  const rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1 });
+  let totalLoss = 0;
+  let totalRemote = 0;
+  const summaryLines = [];
 
-  const batch = [];
-  for (let i = 1; i < rows.length; i++) {
-    const r = rows[i] || [];
-    const shk = String(r[0] || '').trim();
-    const bc  = String(r[1] || r[0] || '').trim();
-    if (!shk || !bc) continue;
-    batch.push({
-      mode,
-      shk,
-      barcode: bc,
-      item_name: String(r[2] || '').trim(),
-      mx_cell: String(r[3] || '').trim()
-    });
-  }
+  for (let fIdx = 0; fIdx < fileInp.files.length; fIdx++) {
+    const file = fileInp.files[fIdx];
+    const buf = await file.arrayBuffer();
+    const wb = XLSX.read(buf, { type: 'array' });
 
-  st.textContent = `Загрузка ${batch.length} строк в Supabase…`;
-  for (let i = 0; i < batch.length; i += 200) {
-    await sb.from('barcodes_items').upsert(batch.slice(i, i + 200), { onConflict: 'shk', ignoreDuplicates: true });
+    for (const sheetName of wb.SheetNames) {
+      const rows = XLSX.utils.sheet_to_json(wb.Sheets[sheetName], { header: 1 });
+      if (!rows || rows.length < 2) continue;
+
+      const headerRow = rows[0] || [];
+      const mode = detectImportTargetMode(file.name, sheetName, headerRow);
+      const cols = detectColumnsMap(headerRow);
+
+      const batch = [];
+      for (let i = 1; i < rows.length; i++) {
+        const r = rows[i] || [];
+        const shk = String(r[cols.shk] || '').trim();
+        const bc  = String(r[cols.bc] || shk).trim();
+        if (!shk || !bc) continue;
+        batch.push({
+          mode,
+          shk,
+          barcode: bc,
+          item_name: String(r[cols.name] || '').trim(),
+          mx_cell: String(r[cols.mx] || '').trim()
+        });
+      }
+
+      if (!batch.length) continue;
+      st.textContent = `Загрузка «${file.name}» → ${mode === 'poteri' ? 'Потери' : 'Удалёнка'} (${batch.length} строк)…`;
+
+      for (let i = 0; i < batch.length; i += 200) {
+        await sb.from('barcodes_items').upsert(batch.slice(i, i + 200), { onConflict: 'shk', ignoreDuplicates: true });
+      }
+
+      if (mode === 'poteri') totalLoss += batch.length;
+      else totalRemote += batch.length;
+
+      summaryLines.push(`• ${file.name} (${sheetName}) → ${mode === 'poteri' ? '📦 Потери' : '🚚 Удалёнка'}: ${batch.length} шт.`);
+    }
   }
 
   btn.disabled = false;
-  st.textContent = `✅ Готово! Обработано строк: ${batch.length}`;
+  st.innerHTML = `✅ Готово! Потери: <b>${totalLoss}</b> шт. · Удалёнка: <b>${totalRemote}</b> шт.<br>${summaryLines.join('<br>')}`;
 }
 
 window.ensureSupabaseReady().then(() => {

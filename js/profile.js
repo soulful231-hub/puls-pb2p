@@ -1,25 +1,174 @@
 let shiftNotesCache = [];
 
-function renderMyProfile() {
+async function renderMyProfile() {
   const u = PULS.user;
   if (!u) return;
   const box = document.getElementById('my-dashboard-body');
+  if (!box) return;
+
+  const now = new Date();
+  const todayDay = now.getDate();
+  const monthNames = ['ЯНВАРЬ','ФЕВРАЛЬ','МАРТ','АПРЕЛЬ','МАЙ','ИЮНЬ','ИЮЛЬ','АВГУСТ','СЕНТЯБРЬ','ОКТЯБРЬ','НОЯБРЬ','ДЕКАБРЬ'];
+  const monthBadge = monthNames[now.getMonth()];
+  const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+
+  let sheetTitle = 'не привязан';
+  let mySheetId = '';
+  let days = {};
+  let foundRow = false;
+
+  try {
+    const { data: rows } = await sb.from('schedule_rows').select('*, schedule_sheets(id, title, is_senior, days_count)');
+    const myRow = (rows || []).find(r =>
+      r.emp_badge !== 'DIVIDER' && (
+        (r.emp_badge && r.emp_badge === u.badge) ||
+        (r.emp_name && r.emp_name.toLowerCase() === u.name.toLowerCase())
+      )
+    );
+    if (myRow) {
+      foundRow = true;
+      mySheetId = myRow.sheet_id || (myRow.schedule_sheets && myRow.schedule_sheets.id) || '';
+      sheetTitle = myRow.schedule_sheets ? myRow.schedule_sheets.title : 'График';
+      const rawPhone = String(myRow.phone || '').trim().toUpperCase();
+      const shiftCodes = ['Д', 'Н', 'В', 'Б', 'П'];
+      const isShiftedSenior = Boolean(myRow.schedule_sheets && myRow.schedule_sheets.is_senior && shiftCodes.includes(rawPhone));
+      days = Object.assign({}, myRow.days || {});
+      if (isShiftedSenior) {
+        const totalD = (myRow.schedule_sheets && myRow.schedule_sheets.days_count) || 31;
+        for (let d = totalD; d >= 2; d--) days[d] = days[d - 1] || '';
+        days[1] = rawPhone;
+      }
+    }
+  } catch (e) {}
+
+  let myTrucksToday = 0;
+  let myPalletsToday = 0;
+  try {
+    const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
+    const { data: tLogs } = await sb.from('trucks_log')
+      .select('pallets, actor_badge, actor_name, created_at')
+      .gte('created_at', startOfDay);
+    (tLogs || []).forEach(t => {
+      const byBadge = t.actor_badge && t.actor_badge === u.badge;
+      const byName = t.actor_name && t.actor_name.toLowerCase().includes(u.name.toLowerCase());
+      if (byBadge || byName) {
+        myTrucksToday++;
+        myPalletsToday += Number(t.pallets || 0);
+      }
+    });
+  } catch (e) {}
+
+  const shiftMap = {
+    'Д': { label: 'День (Д)',       bg: '#4a3d14', fg: '#ffd966', bd: '#6e5a1d' },
+    'Н': { label: 'Ночь (Н)',       bg: '#1c334d', fg: '#9fc5e8', bd: '#2a4d73' },
+    'В': { label: 'Выходной (В)',   bg: '#1f3827', fg: '#9cd6ae', bd: '#2e543a' },
+    'Б': { label: 'Больничный (Б)', bg: '#472525', fg: '#f4b8b8', bd: '#6b3636' },
+    'П': { label: 'Пропуск (П)',    bg: '#4f1d1d', fg: '#ff9b9b', bd: '#782b2b' }
+  };
+
+  const badgeHtml = (code) => {
+    const m = shiftMap[code];
+    return m
+      ? `<span style="display:inline-block;background:${m.bg};color:${m.fg};border:1px solid ${m.bd};padding:3px 10px;border-radius:7px;font-weight:800;font-size:13px;">${m.label}</span>`
+      : '<span style="color:#8b93a7;font-weight:700;">Не задано</span>';
+  };
+
+  const codeToday = String(days[todayDay] || '').toUpperCase();
+  const tomorrowDay = todayDay < daysInMonth ? todayDay + 1 : 1;
+  const codeTomorrow = todayDay < daysInMonth ? String(days[todayDay + 1] || '').toUpperCase() : '';
+
+  let cntD = 0, cntN = 0, cntV = 0;
+  Object.values(days).forEach(v => {
+    const c = String(v || '').toUpperCase();
+    if (c === 'Д') cntD++;
+    else if (c === 'Н') cntN++;
+    else if (c === 'В') cntV++;
+  });
+  const totalWorkShifts = cntD + cntN;
+
+  const startDay = Math.max(1, Math.min(todayDay, daysInMonth - 5));
+  const endDay = Math.min(daysInMonth, startDay + 5);
+  let upcomingHtml = '';
+  for (let d = startDay; d <= endDay; d++) {
+    const c = String(days[d] || '').toUpperCase();
+    const m = shiftMap[c];
+    const isToday = d === todayDay;
+    const cellBg = m ? m.bg : '#181e2c';
+    const cellFg = m ? m.fg : '#8b93a7';
+    const borderStyle = isToday
+      ? 'border:2px solid #7c5cff; box-shadow:0 0 12px rgba(124,92,255,0.28);'
+      : `border:1px solid ${m ? m.bd : '#2c3242'};`;
+    upcomingHtml += `
+      <div style="flex:1; min-width:56px; background:${cellBg}; ${borderStyle} border-radius:10px; padding:8px 6px; text-align:center;">
+        <div style="font-size:11px; color:${isToday ? '#c9d6ff' : '#8b93a7'}; font-weight:${isToday ? '800' : '600'};">${d}</div>
+        <div style="font-size:16px; font-weight:800; color:${cellFg}; margin-top:3px;">${c || '—'}</div>
+      </div>`;
+  }
+
+  const canTrucks = PULS.hasPerm('view_trucks');
+  const canSched = PULS.hasPerm('view_sched') && foundRow;
+
   box.innerHTML = `
     <div class="panel">
-      <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:14px;">
+      <div style="display:flex; justify-content:space-between; align-items:flex-start; flex-wrap:wrap; gap:10px; margin-bottom:16px;">
         <div>
-          <div style="font-size:20px; font-weight:800; color:#fff;">👤 ${PULS.esc(u.name)}</div>
-          <div style="font-size:13px; color:#8b93a7; margin-top:4px;">
-            Бейдж (ID): <b style="color:#fff;">${PULS.esc(u.badge)}</b> · Роль: <b style="color:#6fa8ff;">${PULS.esc(u.role)}</b>
+          <div style="font-size:21px; font-weight:800; color:#fff;">${PULS.esc(u.name)}</div>
+          <div style="font-size:13px; color:#8b93a7; margin-top:3px;">
+            ID: <b style="color:#c9d6ff;">${PULS.esc(u.badge)}</b> · График: <b style="color:#4ecdc4;">${PULS.esc(sheetTitle)}</b>
           </div>
         </div>
-        <div style="display:flex; gap:8px; flex-wrap:wrap;">
-          ${PULS.hasPerm('view_trucks') ? '<button class="btn-add" onclick="showView(\'trucks\')">🚛 Приёмка ТС</button>' : ''}
-          ${PULS.hasPerm('view_sched') ? '<button class="btn-refresh" onclick="showView(\'sched\')">📋 Графики</button>' : ''}
+        <div style="background:#1b2132; border:1px solid #353f59; color:#c9d6ff; font-size:12px; font-weight:800; padding:5px 12px; border-radius:8px; letter-spacing:0.6px;">
+          ${monthBadge}
         </div>
+      </div>
+
+      <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(175px, 1fr)); gap:10px; margin-bottom:16px;">
+        <div style="background:#181e2c; border:1px solid #2c3242; border-radius:11px; padding:12px 14px;">
+          <div style="font-size:11px; color:#8b93a7; font-weight:700;">СЕГОДНЯ (${todayDay} ЧИСЛО)</div>
+          <div style="margin-top:8px;">${badgeHtml(codeToday)}</div>
+        </div>
+        <div style="background:#181e2c; border:1px solid #2c3242; border-radius:11px; padding:12px 14px;">
+          <div style="font-size:11px; color:#8b93a7; font-weight:700;">ЗАВТРА (${tomorrowDay} ЧИСЛО)</div>
+          <div style="margin-top:8px;">${badgeHtml(codeTomorrow)}</div>
+        </div>
+        <div style="background:#181e2c; border:1px solid #2c3242; border-radius:11px; padding:12px 14px;">
+          <div style="font-size:11px; color:#8b93a7; font-weight:700;">СМЕН ЗА МЕСЯЦ</div>
+          <div style="font-size:20px; font-weight:800; color:#fff; margin-top:4px;">${totalWorkShifts}</div>
+          <div style="font-size:11px; color:#8b93a7; margin-top:2px;">Д: <b style="color:#ffd966;">${cntD}</b> · Н: <b style="color:#9fc5e8;">${cntN}</b> · В: <b style="color:#9cd6ae;">${cntV}</b></div>
+        </div>
+        <div style="background:#181e2c; border:1px solid #2c3242; border-radius:11px; padding:12px 14px;">
+          <div style="font-size:11px; color:#8b93a7; font-weight:700;">ПРИЁМКА ТС СЕГОДНЯ</div>
+          <div style="font-size:20px; font-weight:800; color:#4ecdc4; margin-top:4px;">${myTrucksToday}</div>
+          <div style="font-size:11px; color:#8b93a7; margin-top:2px;">Паллет принято: <b style="color:#fff;">${myPalletsToday}</b></div>
+        </div>
+      </div>
+
+      ${foundRow ? `
+        <div style="margin-bottom:14px;">
+          <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px; margin-bottom:8px;">
+            <div style="font-size:13px; font-weight:700; color:#fff;">Ближайшие дни по графику</div>
+            <div style="font-size:11px; color:#8b93a7;">Фиолетовая рамка — сегодня</div>
+          </div>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">${upcomingHtml}</div>
+        </div>
+      ` : ''}
+
+      <div style="display:flex; gap:10px; flex-wrap:wrap;">
+        ${canTrucks ? `<button class="btn-add" onclick="showView('trucks')">🚛 Приёмка ТС</button>` : ''}
+        ${canSched ? `<button class="btn-refresh" style="border-color:#7c5cff; color:#c9d6ff;" onclick="openMyScheduleRow('${mySheetId}')">🎯 Найти меня в графике</button>` : ''}
       </div>
     </div>
   `;
+}
+
+function openMyScheduleRow(sheetId) {
+  if (sheetId) activeSchedId = sheetId;
+  schedHighlightToday = true;
+  showView('sched');
+  setTimeout(() => {
+    const row = document.querySelector('#sched-table-wrap tr[data-isme="1"]');
+    if (row) row.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, 450);
 }
 
 function updateNotesBadges() {

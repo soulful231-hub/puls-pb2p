@@ -105,6 +105,18 @@ function copyTextEl(elId, btn) {
   });
 }
 
+function toggleOccScreenshotMode() {
+  document.body.classList.toggle('screenshot-mode');
+  const exitBar = document.getElementById('occ-exit-shot-bar');
+  if (exitBar) exitBar.style.display = document.body.classList.contains('screenshot-mode') ? 'flex' : 'none';
+}
+
+function getOccColorByPct(pctNum) {
+  if (pctNum >= 96) return '#ff4d4f';
+  if (pctNum >= 90) return '#ff8c42';
+  return '#2ecc71';
+}
+
 async function loadOccupancyReport() {
   const grid = document.getElementById('occ-inputs-grid');
   if (!grid) return;
@@ -117,11 +129,11 @@ async function loadOccupancyReport() {
   occCache = data || [];
 
   grid.innerHTML = occCache.map(f => `
-    <div class="kpi-card">
-      <div class="kpi-label">${PULS.esc(f.label)} (Вместимость: ${PULS.fmtInt(f.capacity)})</div>
+    <div class="kpi-card" style="padding:12px 14px;">
+      <div class="kpi-label">${PULS.esc(f.label)} · макс. ${PULS.fmtInt(f.capacity)}</div>
       <input type="number" inputmode="numeric" id="occ-inp-${f.floor_num}" value="${f.filled}"
              oninput="onOccInputLive(${f.floor_num}, this.value)"
-             class="search-input" style="width:100%;font-weight:700;font-size:17px;">
+             class="search-input" style="width:100%;font-weight:800;font-size:18px;text-align:center;">
     </div>
   `).join('');
   paintOccupancySummary();
@@ -135,7 +147,7 @@ function onOccInputLive(floorNum, rawVal) {
 }
 
 async function saveOccupancyReport() {
-  const btn = document.querySelector('#rtab-occupancy .btn-add');
+  const btn = document.getElementById('occ-save-btn');
   if (btn) { btn.disabled = true; btn.textContent = 'Сохранение…'; }
 
   const nowIso = new Date().toISOString();
@@ -170,33 +182,118 @@ async function saveOccupancyReport() {
 function paintOccupancySummary() {
   const box = document.getElementById('occ-summary-box');
   if (!box || !occCache.length) return;
+
   let totCap = 0, totFil = 0;
   occCache.forEach(f => { totCap += Number(f.capacity) || 0; totFil += Number(f.filled) || 0; });
   const totFree = Math.max(0, totCap - totFil);
-  const pct = totCap ? ((totFil / totCap) * 100).toFixed(1) : '0.0';
+  const totPctNum = totCap ? (totFil / totCap) * 100 : 0;
+  const totPct = totPctNum.toFixed(1);
+  const mainColor = getOccColorByPct(totPctNum);
 
-  const lines = ['Заполненность Невинномысск ПБ2П:'];
-  occCache.forEach(f => {
+  const lastUpd = occCache[0] && occCache[0].updated_at ? PULS.fmtDateTime(occCache[0].updated_at) : PULS.fmtDateTime();
+  const isShot = document.body.classList.contains('screenshot-mode');
+
+  const barsHtml = occCache.map(f => {
     const cap = Number(f.capacity) || 0;
     const fil = Number(f.filled) || 0;
     const free = Math.max(0, cap - fil);
-    const fPct = cap ? ((fil / cap) * 100).toFixed(1) : '0.0';
-    lines.push(`${f.label}: ${PULS.fmtInt(fil)} / ${PULS.fmtInt(cap)} (${fPct}%, своб. ${PULS.fmtInt(free)})`);
-  });
-  lines.push(`\nИтого: ${PULS.fmtInt(totFil)} / ${PULS.fmtInt(totCap)} (${pct}%)`);
-  lines.push(`Свободно мест: ${PULS.fmtInt(totFree)}`);
+    const pNum = cap ? Math.min(100, (fil / cap) * 100) : 0;
+    const col = getOccColorByPct(pNum);
+    return `
+      <div class="occ-bar-row">
+        <div class="occ-bar-head">
+          <span><b style="color:#fff;">${PULS.esc(f.label)}</b> <span style="color:#8b93a7;">(${PULS.fmtInt(fil)} / ${PULS.fmtInt(cap)})</span></span>
+          <span><b style="color:${col};">${pNum.toFixed(1)}%</b> <span style="color:#8b93a7;">· своб. ${PULS.fmtInt(free)}</span></span>
+        </div>
+        <div class="occ-bar-track">
+          <div class="occ-bar-fill" style="width:${pNum.toFixed(1)}%; background:${col};"></div>
+        </div>
+      </div>
+    `;
+  }).join('');
+
+  const tableRowsHtml = occCache.map(f => {
+    const cap = Number(f.capacity) || 0;
+    const fil = Number(f.filled) || 0;
+    const free = Math.max(0, cap - fil);
+    const pNum = cap ? (fil / cap) * 100 : 0;
+    const col = getOccColorByPct(pNum);
+    return `
+      <tr>
+        <td><b>${PULS.esc(f.label)}</b></td>
+        <td class="num">${PULS.fmtInt(cap)}</td>
+        <td class="num" style="font-weight:700;color:#fff;">${PULS.fmtInt(fil)}</td>
+        <td class="num" style="color:#2ecc71;font-weight:700;">${PULS.fmtInt(free)}</td>
+        <td class="num" style="color:${col};font-weight:800;">${pNum.toFixed(1)}%</td>
+      </tr>
+    `;
+  }).join('');
+
+  const deg = Math.min(360, Math.round((totPctNum / 100) * 360));
 
   box.innerHTML = `
-    <div class="kpi-row">
-      <div class="kpi-card" style="--c:#7c5cff;"><div class="kpi-label">Общая вместимость</div><div class="kpi-val">${PULS.fmtInt(totCap)}</div></div>
-      <div class="kpi-card" style="--c:#4ecdc4;"><div class="kpi-label">Заполнено мест</div><div class="kpi-val">${PULS.fmtInt(totFil)}</div></div>
-      <div class="kpi-card" style="--c:#2ecc71;"><div class="kpi-label">Свободно мест</div><div class="kpi-val">${PULS.fmtInt(totFree)}</div></div>
-      <div class="kpi-card" style="--c:#ff8c42;"><div class="kpi-label">Загрузка ПБ2П</div><div class="kpi-val">${pct}%</div></div>
+    <div id="occ-exit-shot-bar" style="display:${isShot ? 'flex' : 'none'}; justify-content:space-between; align-items:center; margin-bottom:12px; padding:8px 14px; background:#1b2132; border:1px solid #2c354d; border-radius:10px;">
+      <span style="font-size:13px;color:#8b93a7;">📸 Режим скриншота активен</span>
+      <button class="btn-refresh" onclick="toggleOccScreenshotMode()">✕ Выйти из режима скриншота</button>
     </div>
-    <div class="panel" style="max-width:540px;">
-      <div style="font-weight:700;margin-bottom:8px;">📋 Готовый текст отчёта по заполненности</div>
-      <textarea id="occ-rep-text" style="width:100%;height:210px;background:#12151c;color:#fff;border:1px solid #2c3242;border-radius:10px;padding:12px;font-family:Consolas,monospace;">${PULS.esc(lines.join('\n'))}</textarea>
-      <button class="btn-add" style="width:100%;margin-top:10px;" onclick="copyTextEl('occ-rep-text', this)">📋 Скопировать отчёт</button>
+
+    <div class="panel" style="margin-bottom:14px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:14px;">
+        <div>
+          <div style="font-size:19px;font-weight:800;color:#fff;">📊 Заполненность Невинномысск ПБ2П</div>
+          <div style="font-size:12px;color:#8b93a7;margin-top:2px;">Актуально на: ${PULS.esc(lastUpd)}</div>
+        </div>
+        <button class="btn-refresh no-print" onclick="toggleOccScreenshotMode()">📸 Режим скриншота</button>
+      </div>
+
+      <div class="kpi-row">
+        <div class="kpi-card" style="--c:#7c5cff;"><div class="kpi-label">Общая вместимость</div><div class="kpi-val">${PULS.fmtInt(totCap)}</div><div class="kpi-sub">Паллетомест (1–6 эт.)</div></div>
+        <div class="kpi-card" style="--c:#4ecdc4;"><div class="kpi-label">Заполнено мест</div><div class="kpi-val">${PULS.fmtInt(totFil)}</div><div class="kpi-sub">Занято товаром</div></div>
+        <div class="kpi-card" style="--c:#2ecc71;"><div class="kpi-label">Свободно мест</div><div class="kpi-val" style="color:#2ecc71;">${PULS.fmtInt(totFree)}</div><div class="kpi-sub">Доступно под размещение</div></div>
+        <div class="kpi-card" style="--c:${mainColor};"><div class="kpi-label">Загрузка склада</div><div class="kpi-val" style="color:${mainColor};">${totPct}%</div><div class="kpi-sub">${totPctNum >= 96 ? 'Критическая загрузка' : totPctNum >= 90 ? 'Высокая загрузка' : 'Нормальная загрузка'}</div></div>
+      </div>
+
+      <div class="occ-bi-grid">
+        <div class="panel" style="background:#151a28;margin-bottom:0;">
+          <div style="font-size:14px;font-weight:700;color:#fff;margin-bottom:12px;">Загрузка по этажам (1–6 этажи)</div>
+          ${barsHtml}
+        </div>
+
+        <div class="panel" style="background:#151a28;margin-bottom:0;display:flex;flex-direction:column;justify-content:center;">
+          <div style="font-size:14px;font-weight:700;color:#fff;margin-bottom:10px;text-align:center;">Соотношение мест ПБ2П</div>
+          <div class="occ-donut-wrap">
+            <div class="occ-donut" style="background:conic-gradient(${mainColor} 0deg ${deg}deg, #262f45 ${deg}deg 360deg);">
+              <div class="occ-donut-hole">
+                <div style="font-size:22px;font-weight:800;color:${mainColor};">${totPct}%</div>
+                <div style="font-size:11px;color:#8b93a7;">заполнено</div>
+              </div>
+            </div>
+            <div style="font-size:13px;line-height:1.8;">
+              <div><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${mainColor};margin-right:6px;"></span>Занято: <b>${PULS.fmtInt(totFil)}</b></div>
+              <div><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:#262f45;border:1px solid #49577a;margin-right:6px;"></span>Свободно: <b style="color:#2ecc71;">${PULS.fmtInt(totFree)}</b></div>
+              <div><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:#7c5cff;margin-right:6px;"></span>Всего: <b>${PULS.fmtInt(totCap)}</b></div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="tbl-wrap">
+        <table class="tbl">
+          <thead>
+            <tr><th>Этаж</th><th class="num">Вместимость</th><th class="num">Заполнено</th><th class="num">Свободно</th><th class="num">Загрузка %</th></tr>
+          </thead>
+          <tbody>
+            ${tableRowsHtml}
+            <tr style="background:#151a28;font-weight:800;">
+              <td>ИТОГО ПБ2П</td>
+              <td class="num">${PULS.fmtInt(totCap)}</td>
+              <td class="num" style="color:#fff;">${PULS.fmtInt(totFil)}</td>
+              <td class="num" style="color:#2ecc71;">${PULS.fmtInt(totFree)}</td>
+              <td class="num" style="color:${mainColor};">${totPct}%</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </div>
   `;
 }

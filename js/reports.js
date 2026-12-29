@@ -26,12 +26,18 @@ function renderReportsModule() {
     </div>
 
     <div id="rtab-occupancy" style="display:none">
-      <div class="panel">
+      <div class="panel" id="occ-input-card">
         <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
-          <b>🏗️ Заполненность Невинномысск ПБ2П (1–6 этажи)</b>
-          <button class="btn-add" onclick="saveOccupancyReport()">✓ Сохранить и рассчитать</button>
+          <div>
+            <b>🏗️ Ввод данных заполненности ПБ2П (1–6 этажи)</b>
+            <div style="font-size:12px;color:#8b93a7;margin-top:2px;">Цифры на дашборде и диаграммах обновляются сразу при вводе</div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button class="btn-refresh" onclick="toggleOccScreenshotMode()">📸 Режим скриншота</button>
+            <button class="btn-add" id="occ-save-btn" onclick="saveOccupancyReport()">✓ Сохранить и рассчитать</button>
+          </div>
         </div>
-        <div id="occ-inputs-grid" class="trucks-grid"></div>
+        <div id="occ-inputs-grid" class="trucks-grid" style="margin-bottom:0;"></div>
       </div>
       <div id="occ-summary-box"></div>
     </div>

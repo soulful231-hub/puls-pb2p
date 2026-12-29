@@ -100,26 +100,63 @@ function copyTextEl(elId, btn) {
 }
 
 async function loadOccupancyReport() {
-  const { data } = await sb.from('occupancy_pb2p').select('*').order('floor_num');
-  occCache = data || [];
   const grid = document.getElementById('occ-inputs-grid');
   if (!grid) return;
+
+  const { data, error } = await sb.from('occupancy_pb2p').select('*').order('floor_num');
+  if (error) {
+    grid.innerHTML = `<div class="banner warn">Ошибка загрузки: ${PULS.esc(error.message)}</div>`;
+    return;
+  }
+  occCache = data || [];
 
   grid.innerHTML = occCache.map(f => `
     <div class="kpi-card">
       <div class="kpi-label">${PULS.esc(f.label)} (Вместимость: ${PULS.fmtInt(f.capacity)})</div>
-      <input type="number" id="occ-inp-${f.floor_num}" value="${f.filled}" class="search-input" style="width:100%;font-weight:700;font-size:17px;">
+      <input type="number" inputmode="numeric" id="occ-inp-${f.floor_num}" value="${f.filled}"
+             oninput="onOccInputLive(${f.floor_num}, this.value)"
+             class="search-input" style="width:100%;font-weight:700;font-size:17px;">
     </div>
   `).join('');
   paintOccupancySummary();
 }
 
+function onOccInputLive(floorNum, rawVal) {
+  const f = occCache.find(x => Number(x.floor_num) === Number(floorNum));
+  if (!f) return;
+  f.filled = Math.max(0, parseInt(rawVal, 10) || 0);
+  paintOccupancySummary();
+}
+
 async function saveOccupancyReport() {
-  for (const f of occCache) {
+  const btn = document.querySelector('#rtab-occupancy .btn-add');
+  if (btn) { btn.disabled = true; btn.textContent = 'Сохранение…'; }
+
+  const nowIso = new Date().toISOString();
+  const who = PULS.signature();
+  const payload = occCache.map(f => {
     const inp = document.getElementById('occ-inp-' + f.floor_num);
-    if (!inp) continue;
-    f.filled = Math.max(0, parseInt(inp.value, 10) || 0);
-    await sb.from('occupancy_pb2p').update({ filled: f.filled, updated_at: new Date().toISOString(), updated_by: PULS.signature() }).eq('floor_num', f.floor_num);
+    const val = inp ? Math.max(0, parseInt(inp.value, 10) || 0) : (Number(f.filled) || 0);
+    f.filled = val;
+    return {
+      floor_num: f.floor_num,
+      label: f.label,
+      capacity: f.capacity,
+      filled: val,
+      updated_at: nowIso,
+      updated_by: who
+    };
+  });
+
+  const { error } = await sb.from('occupancy_pb2p').upsert(payload, { onConflict: 'floor_num' });
+  if (btn) {
+    btn.disabled = false;
+    btn.textContent = error ? '⚠️ Ошибка' : '✓ Сохранено!';
+    setTimeout(() => { btn.textContent = '✓ Сохранить и рассчитать'; }, 1600);
+  }
+  if (error) {
+    alert('Ошибка сохранения заполненности: ' + error.message);
+    return;
   }
   paintOccupancySummary();
 }
@@ -129,14 +166,31 @@ function paintOccupancySummary() {
   if (!box || !occCache.length) return;
   let totCap = 0, totFil = 0;
   occCache.forEach(f => { totCap += Number(f.capacity) || 0; totFil += Number(f.filled) || 0; });
+  const totFree = Math.max(0, totCap - totFil);
   const pct = totCap ? ((totFil / totCap) * 100).toFixed(1) : '0.0';
+
+  const lines = ['Заполненность Невинномысск ПБ2П:'];
+  occCache.forEach(f => {
+    const cap = Number(f.capacity) || 0;
+    const fil = Number(f.filled) || 0;
+    const free = Math.max(0, cap - fil);
+    const fPct = cap ? ((fil / cap) * 100).toFixed(1) : '0.0';
+    lines.push(`${f.label}: ${PULS.fmtInt(fil)} / ${PULS.fmtInt(cap)} (${fPct}%, своб. ${PULS.fmtInt(free)})`);
+  });
+  lines.push(`\nИтого: ${PULS.fmtInt(totFil)} / ${PULS.fmtInt(totCap)} (${pct}%)`);
+  lines.push(`Свободно мест: ${PULS.fmtInt(totFree)}`);
 
   box.innerHTML = `
     <div class="kpi-row">
       <div class="kpi-card" style="--c:#7c5cff;"><div class="kpi-label">Общая вместимость</div><div class="kpi-val">${PULS.fmtInt(totCap)}</div></div>
       <div class="kpi-card" style="--c:#4ecdc4;"><div class="kpi-label">Заполнено мест</div><div class="kpi-val">${PULS.fmtInt(totFil)}</div></div>
-      <div class="kpi-card" style="--c:#2ecc71;"><div class="kpi-label">Свободно мест</div><div class="kpi-val">${PULS.fmtInt(Math.max(0, totCap - totFil))}</div></div>
+      <div class="kpi-card" style="--c:#2ecc71;"><div class="kpi-label">Свободно мест</div><div class="kpi-val">${PULS.fmtInt(totFree)}</div></div>
       <div class="kpi-card" style="--c:#ff8c42;"><div class="kpi-label">Загрузка ПБ2П</div><div class="kpi-val">${pct}%</div></div>
+    </div>
+    <div class="panel" style="max-width:540px;">
+      <div style="font-weight:700;margin-bottom:8px;">📋 Готовый текст отчёта по заполненности</div>
+      <textarea id="occ-rep-text" style="width:100%;height:210px;background:#12151c;color:#fff;border:1px solid #2c3242;border-radius:10px;padding:12px;font-family:Consolas,monospace;">${PULS.esc(lines.join('\n'))}</textarea>
+      <button class="btn-add" style="width:100%;margin-top:10px;" onclick="copyTextEl('occ-rep-text', this)">📋 Скопировать отчёт</button>
     </div>
   `;
 }

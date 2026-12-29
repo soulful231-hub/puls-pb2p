@@ -365,3 +365,79 @@ h1 { font-size: 21px; margin: 0; }
   z-index: 150;
 }
 .profile-menu.show { display: block; }
+
+/* ── BI-дашборд заполненности ПБ2П и режим скриншота ── */
+body.screenshot-mode .topbar,
+body.screenshot-mode #rep-tabs-bar,
+body.screenshot-mode #occ-input-card,
+body.screenshot-mode .no-print {
+  display: none !important;
+}
+body.screenshot-mode {
+  padding: 18px;
+  background: #0f131d;
+}
+
+.occ-bi-grid {
+  display: grid;
+  grid-template-columns: 1.35fr 1fr;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+@media (max-width: 860px) {
+  .occ-bi-grid { grid-template-columns: 1fr; }
+}
+
+.occ-bar-row {
+  margin-bottom: 12px;
+}
+.occ-bar-row:last-child { margin-bottom: 0; }
+.occ-bar-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 13px;
+  margin-bottom: 5px;
+}
+.occ-bar-track {
+  height: 11px;
+  border-radius: 99px;
+  background: #121622;
+  border: 1px solid #283046;
+  overflow: hidden;
+}
+.occ-bar-fill {
+  height: 100%;
+  border-radius: 99px;
+  transition: width .35s ease;
+}
+
+.occ-donut-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 22px;
+  flex-wrap: wrap;
+  padding: 10px 0;
+}
+.occ-donut {
+  width: 156px;
+  height: 156px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+  flex-shrink: 0;
+}
+.occ-donut-hole {
+  width: 106px;
+  height: 106px;
+  border-radius: 50%;
+  background: #1b2132;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+}

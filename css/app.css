@@ -366,16 +366,22 @@ h1 { font-size: 21px; margin: 0; }
 }
 .profile-menu.show { display: block; }
 
-/* ── BI-дашборд заполненности ПБ2П и режим скриншота ── */
+/* ── BI-дашборд заполненности ПБ2П и табличный режим скриншота ── */
 body.screenshot-mode .topbar,
 body.screenshot-mode #rep-tabs-bar,
 body.screenshot-mode #occ-input-card,
+body.screenshot-mode .occ-bi-only,
 body.screenshot-mode .no-print {
   display: none !important;
 }
 body.screenshot-mode {
-  padding: 18px;
-  background: #0f131d;
+  padding: 16px;
+  background: #12151c;
+}
+body.screenshot-mode #occ-shot-panel {
+  max-width: 680px;
+  margin: 0 auto;
+  border-color: #3a4563;
 }
 
 .occ-bi-grid {

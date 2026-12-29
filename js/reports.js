@@ -25,23 +25,28 @@ function renderReportsModule() {
       ${tabs.map(t => `<button class="floor-tab ${t.id === activeRepTab ? 'active' : ''}" data-rtab="${t.id}" onclick="switchRepTab('${t.id}')">${t.label}</button>`).join('')}
     </div>
 
+    <!-- 1. Заполненность ПБ2П -->
     <div id="rtab-occupancy" style="display:none">
+      <div id="occ-summary-box"></div>
+
       <div class="panel" id="occ-input-card">
-        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
           <div>
-            <b>🏗️ Ввод данных заполненности ПБ2П (1–6 этажи)</b>
-            <div style="font-size:12px;color:#8b93a7;margin-top:2px;">Цифры на дашборде и диаграммах обновляются сразу при вводе</div>
+            <b>📋 Вставка данных из WB Reports или ручной ввод (1–6 этажи)</b>
+            <div style="font-size:12px;color:#8b93a7;margin-top:2px;">Скопируйте таблицу этажей из WB Reports и вставьте ниже — цифры заполнятся автоматически</div>
           </div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button class="btn-refresh" onclick="toggleOccScreenshotMode()">📸 Режим скриншота</button>
-            <button class="btn-add" id="occ-save-btn" onclick="saveOccupancyReport()">✓ Сохранить и рассчитать</button>
-          </div>
+          <button class="btn-add" id="occ-save-btn" onclick="saveOccupancyReport()">✓ Сохранить и рассчитать</button>
         </div>
+
+        <textarea id="occ-paste-area" oninput="parseWbReportsPaste(this.value)"
+                  placeholder="Вставьте сюда скопированный текст из WB Reports (1 этаж ... 6 этаж)…"
+                  style="width:100%;height:78px;background:#12151c;color:#fff;border:1px solid #2c3242;border-radius:10px;padding:10px 12px;font-family:Consolas,monospace;font-size:12px;margin-bottom:12px;"></textarea>
+
         <div id="occ-inputs-grid" class="trucks-grid" style="margin-bottom:0;"></div>
       </div>
-      <div id="occ-summary-box"></div>
     </div>
 
+    <!-- 2. Графики и выработка -->
     <div id="rtab-analytics" style="display:none">
       <div class="panel">
         <div style="font-weight:700;margin-bottom:12px;">📈 Выработка сотрудников по графикам и ТС</div>
@@ -49,6 +54,7 @@ function renderReportsModule() {
       </div>
     </div>
 
+    <!-- 3. Отчёт по смене -->
     <div id="rtab-shift" style="display:none">
       <div class="panel" style="max-width:540px;">
         <div style="font-weight:700;margin-bottom:10px;">📋 Сводка выхода смены</div>
@@ -59,11 +65,12 @@ function renderReportsModule() {
             <option value="Н">Ночь (Н)</option>
           </select>
         </div>
-        <textarea id="rep-shift-out" style="width:100%;height:260px;background:#12151c;color:#fff;border:1px solid #2c3242;border-radius:10px;padding:12px;font-family:Consolas,monospace;"></textarea>
+        <textarea id="rep-shift-out" style="width:100%;height:280px;background:#12151c;color:#fff;border:1px solid #2c3242;border-radius:10px;padding:12px;font-family:Consolas,monospace;"></textarea>
         <button class="btn-add" style="width:100%;margin-top:10px;" onclick="copyTextEl('rep-shift-out', this)">📋 Скопировать отчёт</button>
       </div>
     </div>
 
+    <!-- 4. Отчёт по ТС -->
     <div id="rtab-trucks" style="display:none">
       <div class="panel" style="max-width:540px;">
         <div style="font-weight:700;margin-bottom:10px;">🚛 Отчёт по приёмке ТС</div>
@@ -115,6 +122,29 @@ function getOccColorByPct(pctNum) {
   if (pctNum >= 96) return '#ff4d4f';
   if (pctNum >= 90) return '#ff8c42';
   return '#2ecc71';
+}
+
+function parseWbReportsPaste(rawText) {
+  const txt = String(rawText || '');
+  if (!txt.trim()) return;
+  let updatedAny = false;
+
+  occCache.forEach(f => {
+    const flNum = Number(f.floor_num);
+    const rx = new RegExp('(?:^|\\n|\\r)\\s*' + flNum + '\\s*(?:этаж|эт\\.?)[^\\d\\n\\r]*([\\d\\s\\u00A0]+)', 'i');
+    const m = rx.exec(txt);
+    if (m && m[1]) {
+      const parsedVal = parseInt(m[1].replace(/[\s\u00A0]+/g, ''), 10);
+      if (!isNaN(parsedVal) && parsedVal >= 0) {
+        f.filled = parsedVal;
+        const inp = document.getElementById('occ-inp-' + flNum);
+        if (inp) inp.value = parsedVal;
+        updatedAny = true;
+      }
+    }
+  });
+
+  if (updatedAny) paintOccupancySummary();
 }
 
 async function loadOccupancyReport() {
@@ -232,12 +262,12 @@ function paintOccupancySummary() {
   const deg = Math.min(360, Math.round((totPctNum / 100) * 360));
 
   box.innerHTML = `
-    <div id="occ-exit-shot-bar" style="display:${isShot ? 'flex' : 'none'}; justify-content:space-between; align-items:center; margin-bottom:12px; padding:8px 14px; background:#1b2132; border:1px solid #2c354d; border-radius:10px;">
-      <span style="font-size:13px;color:#8b93a7;">📸 Режим скриншота активен</span>
+    <div id="occ-exit-shot-bar" style="display:${isShot ? 'flex' : 'none'}; max-width:680px; margin:0 auto 12px; justify-content:space-between; align-items:center; padding:8px 14px; background:#1b2132; border:1px solid #2c354d; border-radius:10px;">
+      <span style="font-size:13px;color:#8b93a7;">📸 Табличный режим скриншота</span>
       <button class="btn-refresh" onclick="toggleOccScreenshotMode()">✕ Выйти из режима скриншота</button>
     </div>
 
-    <div class="panel" style="margin-bottom:14px;">
+    <div class="panel" id="occ-shot-panel" style="margin-bottom:14px;">
       <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:14px;">
         <div>
           <div style="font-size:19px;font-weight:800;color:#fff;">📊 Заполненность Невинномысск ПБ2П</div>
@@ -246,37 +276,41 @@ function paintOccupancySummary() {
         <button class="btn-refresh no-print" onclick="toggleOccScreenshotMode()">📸 Режим скриншота</button>
       </div>
 
-      <div class="kpi-row">
-        <div class="kpi-card" style="--c:#7c5cff;"><div class="kpi-label">Общая вместимость</div><div class="kpi-val">${PULS.fmtInt(totCap)}</div><div class="kpi-sub">Паллетомест (1–6 эт.)</div></div>
-        <div class="kpi-card" style="--c:#4ecdc4;"><div class="kpi-label">Заполнено мест</div><div class="kpi-val">${PULS.fmtInt(totFil)}</div><div class="kpi-sub">Занято товаром</div></div>
-        <div class="kpi-card" style="--c:#2ecc71;"><div class="kpi-label">Свободно мест</div><div class="kpi-val" style="color:#2ecc71;">${PULS.fmtInt(totFree)}</div><div class="kpi-sub">Доступно под размещение</div></div>
-        <div class="kpi-card" style="--c:${mainColor};"><div class="kpi-label">Загрузка склада</div><div class="kpi-val" style="color:${mainColor};">${totPct}%</div><div class="kpi-sub">${totPctNum >= 96 ? 'Критическая загрузка' : totPctNum >= 90 ? 'Высокая загрузка' : 'Нормальная загрузка'}</div></div>
-      </div>
-
-      <div class="occ-bi-grid">
-        <div class="panel" style="background:#151a28;margin-bottom:0;">
-          <div style="font-size:14px;font-weight:700;color:#fff;margin-bottom:12px;">Загрузка по этажам (1–6 этажи)</div>
-          ${barsHtml}
+      <!-- Визуальный BI-блок (скрывается в табличном режиме скриншота) -->
+      <div class="occ-bi-only">
+        <div class="kpi-row">
+          <div class="kpi-card" style="--c:#7c5cff;"><div class="kpi-label">Общая вместимость</div><div class="kpi-val">${PULS.fmtInt(totCap)}</div><div class="kpi-sub">Паллетомест (1–6 эт.)</div></div>
+          <div class="kpi-card" style="--c:#4ecdc4;"><div class="kpi-label">Заполнено мест</div><div class="kpi-val">${PULS.fmtInt(totFil)}</div><div class="kpi-sub">Занято товаром</div></div>
+          <div class="kpi-card" style="--c:#2ecc71;"><div class="kpi-label">Свободно мест</div><div class="kpi-val" style="color:#2ecc71;">${PULS.fmtInt(totFree)}</div><div class="kpi-sub">Доступно под размещение</div></div>
+          <div class="kpi-card" style="--c:${mainColor};"><div class="kpi-label">Загрузка склада</div><div class="kpi-val" style="color:${mainColor};">${totPct}%</div><div class="kpi-sub">${totPctNum >= 96 ? 'Критическая загрузка' : totPctNum >= 90 ? 'Высокая загрузка' : 'Нормальная загрузка'}</div></div>
         </div>
 
-        <div class="panel" style="background:#151a28;margin-bottom:0;display:flex;flex-direction:column;justify-content:center;">
-          <div style="font-size:14px;font-weight:700;color:#fff;margin-bottom:10px;text-align:center;">Соотношение мест ПБ2П</div>
-          <div class="occ-donut-wrap">
-            <div class="occ-donut" style="background:conic-gradient(${mainColor} 0deg ${deg}deg, #262f45 ${deg}deg 360deg);">
-              <div class="occ-donut-hole">
-                <div style="font-size:22px;font-weight:800;color:${mainColor};">${totPct}%</div>
-                <div style="font-size:11px;color:#8b93a7;">заполнено</div>
+        <div class="occ-bi-grid">
+          <div class="panel" style="background:#151a28;margin-bottom:0;">
+            <div style="font-size:14px;font-weight:700;color:#fff;margin-bottom:12px;">Загрузка по этажам (1–6 этажи)</div>
+            ${barsHtml}
+          </div>
+
+          <div class="panel" style="background:#151a28;margin-bottom:0;display:flex;flex-direction:column;justify-content:center;">
+            <div style="font-size:14px;font-weight:700;color:#fff;margin-bottom:10px;text-align:center;">Соотношение мест ПБ2П</div>
+            <div class="occ-donut-wrap">
+              <div class="occ-donut" style="background:conic-gradient(${mainColor} 0deg ${deg}deg, #262f45 ${deg}deg 360deg);">
+                <div class="occ-donut-hole">
+                  <div style="font-size:22px;font-weight:800;color:${mainColor};">${totPct}%</div>
+                  <div style="font-size:11px;color:#8b93a7;">заполнено</div>
+                </div>
               </div>
-            </div>
-            <div style="font-size:13px;line-height:1.8;">
-              <div><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${mainColor};margin-right:6px;"></span>Занято: <b>${PULS.fmtInt(totFil)}</b></div>
-              <div><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:#262f45;border:1px solid #49577a;margin-right:6px;"></span>Свободно: <b style="color:#2ecc71;">${PULS.fmtInt(totFree)}</b></div>
-              <div><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:#7c5cff;margin-right:6px;"></span>Всего: <b>${PULS.fmtInt(totCap)}</b></div>
+              <div style="font-size:13px;line-height:1.8;">
+                <div><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:${mainColor};margin-right:6px;"></span>Занято: <b>${PULS.fmtInt(totFil)}</b></div>
+                <div><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:#262f45;border:1px solid #49577a;margin-right:6px;"></span>Свободно: <b style="color:#2ecc71;">${PULS.fmtInt(totFree)}</b></div>
+                <div><span style="display:inline-block;width:10px;height:10px;border-radius:3px;background:#7c5cff;margin-right:6px;"></span>Всего: <b>${PULS.fmtInt(totCap)}</b></div>
+              </div>
             </div>
           </div>
         </div>
       </div>
 
+      <!-- Классическая таблица (остаётся в режиме скриншота) -->
       <div class="tbl-wrap">
         <table class="tbl">
           <thead>
@@ -298,6 +332,7 @@ function paintOccupancySummary() {
   `;
 }
 
+/* ── 2. Графики и выработка ── */
 async function buildAnalyticsReport() {
   const box = document.getElementById('analytics-body');
   if (!box) return;
@@ -340,12 +375,22 @@ async function buildAnalyticsReport() {
           <td class="num"><b>${w.d + w.n}</b></td>
           <td class="num">${w.d} / ${w.n}</td>
           <td class="num">${w.b} / ${w.p}</td>
-          <td class="num" style="color:#4ecdc4;font-weight:700;">${w.tc} ТС</td>
-          <td class="num">${PULS.fmtInt(w.pal)}</td>
+          <td class="num" style="color:${w.tc > 0 ? '#4ecdc4' : '#8b93a7'};font-weight:${w.tc > 0 ? '700' : '400'};">${w.tc > 0 ? w.tc + ' ТС' : '—'}</td>
+          <td class="num" style="color:${w.pal > 0 ? '#fff' : '#8b93a7'};">${w.pal > 0 ? PULS.fmtInt(w.pal) : '—'}</td>
         </tr>`).join('')}
       </tbody>
     </table></div>
   `;
+}
+
+/* ── 3. Отчёт по смене: Старшие → Выгрузка → Парковка → Часовые ── */
+function getShiftSheetOrderRank(sh) {
+  const t = String(sh.title || '').toLowerCase();
+  if (sh.is_senior || t.includes('старш')) return 1;
+  if (t.includes('выгруз')) return 2;
+  if (t.includes('парков')) return 3;
+  if (t.includes('часов')) return 4;
+  return 5;
 }
 
 async function buildShiftSummaryReport() {
@@ -354,14 +399,21 @@ async function buildShiftSummaryReport() {
   const out = document.getElementById('rep-shift-out');
 
   const [{ data: sheets }, { data: rows }] = await Promise.all([
-    sb.from('schedule_sheets').select('*').order('sort_order'),
-    sb.from('schedule_rows').select('*')
+    sb.from('schedule_sheets').select('*'),
+    sb.from('schedule_rows').select('*').order('row_order')
   ]);
+
+  const sortedSheets = (sheets || []).slice().sort((a, b) => {
+    const rA = getShiftSheetOrderRank(a);
+    const rB = getShiftSheetOrderRank(b);
+    if (rA !== rB) return rA - rB;
+    return (Number(a.sort_order) || 0) - (Number(b.sort_order) || 0);
+  });
 
   const lines = [`ОТЧЁТ ПО СМЕНЕ (${day} число · ${code === 'Д' ? 'День' : 'Ночь'})`];
   let total = 0;
 
-  (sheets || []).forEach(sh => {
+  sortedSheets.forEach(sh => {
     const emps = (rows || []).filter(r => r.sheet_id === sh.id && r.emp_name && String((r.days || {})[day] || '').toUpperCase() === code);
     if (emps.length) {
       total += emps.length;
@@ -373,6 +425,7 @@ async function buildShiftSummaryReport() {
   out.value = lines.join('\n');
 }
 
+/* ── 4. Отчёт по ТС ── */
 function setRepTruckMode(mode, btn) {
   repTruckMode = mode;
   document.querySelectorAll('#rep-tc-chips .btn-refresh').forEach(b => b.classList.toggle('active-tool', b === btn));

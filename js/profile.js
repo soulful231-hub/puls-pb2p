@@ -160,6 +160,7 @@ async function renderMyProfile() {
       </div>
     </div>
   `;
+  loadShiftNotes();
 }
 
 function openMyScheduleRow(sheetId) {

@@ -22,8 +22,13 @@ body {
   color: var(--text);
   min-height: 100vh;
   background-color: var(--bg-main);
-  background-image: radial-gradient(circle at top right, rgba(124, 92, 255, 0.14), transparent 45%),
-                    radial-gradient(circle at bottom left, rgba(78, 205, 196, 0.10), transparent 45%);
+  background-image:
+    linear-gradient(rgba(12, 16, 26, 0.38), rgba(12, 16, 26, 0.46)),
+    url('../bg.jpg');
+  background-size: cover;
+  background-position: center center;
+  background-attachment: fixed;
+  background-repeat: no-repeat;
 }
 
 h1 { font-size: 21px; margin: 0; }
@@ -308,7 +313,13 @@ h1 { font-size: 21px; margin: 0; }
   align-items: center;
   justify-content: center;
   padding: 20px;
-  background: radial-gradient(circle at center, #182136 0%, #090c14 100%);
+  background-color: #090c14;
+  background-image:
+    linear-gradient(rgba(9, 12, 20, 0.42), rgba(9, 12, 20, 0.52)),
+    url('../login-bg.jpg');
+  background-size: cover;
+  background-position: center center;
+  background-repeat: no-repeat;
 }
 .login-screen.show { display: flex; }
 .login-card {

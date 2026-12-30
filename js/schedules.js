@@ -131,11 +131,13 @@ function paintActiveSchedule() {
   const todayDay = new Date().getDate();
 
   const thStyle = 'background:rgba(226, 233, 246, 0.56); color:#0f172a; border-bottom:1px solid rgba(148, 163, 184, 0.48); border-right:1px solid rgba(148, 163, 184, 0.32);';
+  const endColThStyle = 'background:rgba(203, 215, 238, 0.62); min-width:22px; width:22px; padding:0; border-left:1px solid rgba(100, 116, 139, 0.45); border-bottom:1px solid rgba(148, 163, 184, 0.48);';
   let dayHeaders = '';
   for (let d = 1; d <= (sheet.days_count || 31); d++) {
     const isToday = schedHighlightToday && d === todayDay;
     dayHeaders += `<th style="text-align:center; min-width:32px; ${isToday ? 'background:rgba(124,92,255,0.28);color:#1e1b4b;box-shadow:inset 0 0 0 2px #7c5cff;' : thStyle}">${d}</th>`;
   }
+  dayHeaders += `<th style="${endColThStyle}"></th>`;
 
   let empCounter = 0;
   let dividerCounter = 0;
@@ -146,11 +148,14 @@ function paintActiveSchedule() {
     const rawBadge = String(r.emp_badge || '').trim();
     const rawPhone = String(r.phone || '').trim().toUpperCase();
 
+    const endColTdStyle = 'background:rgba(203, 215, 238, 0.56); width:22px; min-width:22px; padding:0; border-left:1px solid rgba(100, 116, 139, 0.45); border-bottom:1px solid rgba(148, 163, 184, 0.38);';
+
     // 1. Закрывающая полоса без номера смены (строка 17 и конечные полосы)
     if (rawBadge === 'CLOSING') {
       return `<tr>
         <td colspan="5" style="background:rgba(203, 215, 238, 0.52); height:24px; border-top:1px solid rgba(100, 116, 139, 0.42); border-bottom:1px solid rgba(100, 116, 139, 0.42); padding:0;"></td>
         <td colspan="${daysTotal}" style="background:rgba(218, 226, 242, 0.34); height:24px; border-top:1px solid rgba(100, 116, 139, 0.32); border-bottom:1px solid rgba(100, 116, 139, 0.32); padding:0;"></td>
+        <td style="background:rgba(203, 215, 238, 0.56); height:24px; border-left:1px solid rgba(100, 116, 139, 0.45); border-top:1px solid rgba(100, 116, 139, 0.42); border-bottom:1px solid rgba(100, 116, 139, 0.42); padding:0;"></td>
       </tr>`;
     }
 
@@ -164,6 +169,7 @@ function paintActiveSchedule() {
           ${PULS.esc(divLabel)}
         </td>
         <td colspan="${daysTotal}" style="background:rgba(218, 226, 242, 0.36); border-top:1px solid rgba(100, 116, 139, 0.32); border-bottom:1px solid rgba(100, 116, 139, 0.32); padding:0;"></td>
+        <td style="background:rgba(203, 215, 238, 0.56); border-left:1px solid rgba(100, 116, 139, 0.45); border-top:1px solid rgba(100, 116, 139, 0.42); border-bottom:1px solid rgba(100, 116, 139, 0.42); padding:0;"></td>
       </tr>`;
     }
 
@@ -212,6 +218,7 @@ function paintActiveSchedule() {
       <td style="color:#0f5c56;font-weight:700;${cellBorder}">${PULS.esc(r.operation || '')}</td>
       <td style="color:#1e293b;font-weight:600;${cellBorder}">${PULS.esc(showPhone)}</td>
       ${cellsHtml}
+      <td style="${endColTdStyle}"></td>
     </tr>`;
   }).join('');
 

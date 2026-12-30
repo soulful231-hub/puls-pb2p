@@ -2,6 +2,42 @@ let bcHandsCount = 1;
 let bcLastQuery = '';
 let bcLossItems = [];
 let bcRemoteItems = [];
+let bcSoundEnabled = true;
+
+function playBcTone(found) {
+  if (!bcSoundEnabled) return;
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    const ctx = new Ctx();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    const now = ctx.currentTime;
+    if (found) {
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(660, now);
+      osc.frequency.setValueAtTime(990, now + 0.08);
+      gain.gain.setValueAtTime(0.18, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+      osc.start(now);
+      osc.stop(now + 0.23);
+    } else {
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(240, now);
+      gain.gain.setValueAtTime(0.14, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+      osc.start(now);
+      osc.stop(now + 0.17);
+    }
+  } catch (e) {}
+}
+
+function toggleBcSound(btn) {
+  bcSoundEnabled = !bcSoundEnabled;
+  if (btn) btn.textContent = bcSoundEnabled ? '🔊 Звук' : '🔇 Без звука';
+}
 
 function renderBarcodeModule() {
   const root = document.getElementById('view-barcode');
@@ -26,6 +62,7 @@ function renderBarcodeModule() {
 
         <button class="btn-add" onclick="searchBarcode(true)">● Проверить</button>
         <button class="btn-refresh" onclick="clearBarcodeSearch()">✕ Очистить</button>
+        <button type="button" class="btn-refresh" onclick="toggleBcSound(this)">${bcSoundEnabled ? '🔊 Звук' : '🔇 Без звука'}</button>
       </div>
     </div>
 
@@ -72,10 +109,15 @@ function clearBarcodeSearch() {
 
 async function searchBarcode(logSearchEvent) {
   const inp = document.getElementById('bc-inp');
-  const q = inp ? inp.value.trim() : bcLastQuery;
+  const q = (inp && inp.value.trim()) ? inp.value.trim() : bcLastQuery;
   const box = document.getElementById('bc-result-box');
   if (!q || !box) return;
   bcLastQuery = q;
+
+  if (inp && logSearchEvent) {
+    inp.value = '';
+    inp.focus();
+  }
 
   box.innerHTML = '<div class="empty">Проверка по базам «Потери» и «Удалёнка»…</div>';
 
@@ -91,6 +133,10 @@ async function searchBarcode(logSearchEvent) {
   const all = data || [];
   bcLossItems = all.filter(r => r.mode === 'poteri');
   bcRemoteItems = all.filter(r => r.mode === 'udalenka');
+
+  if (logSearchEvent) {
+    playBcTone(all.length > 0);
+  }
 
   paintBarcodeCards();
 

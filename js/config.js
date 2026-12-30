@@ -86,14 +86,26 @@ window.PULS = {
 
 window.ensureSupabaseReady = function () {
   if (window.sb) return Promise.resolve(window.sb);
+  const urls = [
+    'https://unpkg.com',
+    'https://jsdelivr.net'
+  ];
   return new Promise((resolve, reject) => {
-    const s = document.createElement('script');
-    s.src = 'https://cdn.' + 'jsdelivr.net/npm/@supabase/supabase-js@2';
-    s.onload = () => {
-      window.sb = window.supabase.createClient(window.PULS_CFG.SUPABASE_URL, window.PULS_CFG.SUPABASE_KEY);
-      resolve(window.sb);
+    let idx = 0;
+    const tryLoad = () => {
+      if (idx >= urls.length) {
+        reject(new Error('Не удалось загрузить Supabase SDK'));
+        return;
+      }
+      const s = document.createElement('script');
+      s.src = urls[idx++];
+      s.onload = () => {
+        window.sb = window.supabase.createClient(window.PULS_CFG.SUPABASE_URL, window.PULS_CFG.SUPABASE_KEY);
+        resolve(window.sb);
+      };
+      s.onerror = tryLoad;
+      document.head.appendChild(s);
     };
-    s.onerror = () => reject(new Error('Не удалось загрузить Supabase SDK'));
-    document.head.appendChild(s);
+    tryLoad();
   });
 };

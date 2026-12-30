@@ -147,7 +147,10 @@ function applyPermissionsUI(silent) {
   document.getElementById('user-badge-btn').style.borderColor = isCreator ? '#f1c40f' : u.role === 'Руководитель' ? '#6fa8ff' : isSenior ? '#2ecc71' : '#7c5cff';
 
   document.getElementById('nav-plan').style.display    = PULS.hasPerm('view_plan') ? '' : 'none';
-  document.getElementById('nav-sched').style.display   = PULS.hasPerm('view_sched') ? '' : 'none';
+  const navSched = document.getElementById('nav-sched');
+  if (navSched) navSched.style.display = PULS.hasPerm('view_sched') ? '' : 'none';
+  const navRoles = document.getElementById('nav-roles');
+  if (navRoles) navRoles.style.display = (PULS.user && PULS.user.role === 'Создатель') ? '' : 'none';
   document.getElementById('nav-trucks').style.display  = PULS.hasPerm('view_trucks') ? '' : 'none';
   document.getElementById('nav-reports').style.display = PULS.hasPerm('view_reports') ? '' : 'none';
   document.getElementById('nav-barcode').style.display = PULS.hasPerm('view_barcode') ? '' : 'none';

@@ -46,14 +46,15 @@ async function renderMyProfile() {
   try {
     const startOfDay = new Date(now.getFullYear(), now.getMonth(), now.getDate()).toISOString();
     const { data: tLogs } = await sb.from('trucks_log')
-      .select('pallets, actor_badge, actor_name, created_at')
+      .select('trucks_count, pallets_count, actor, created_at')
       .gte('created_at', startOfDay);
     (tLogs || []).forEach(t => {
-      const byBadge = t.actor_badge && t.actor_badge === u.badge;
-      const byName = t.actor_name && t.actor_name.toLowerCase().includes(u.name.toLowerCase());
+      const act = String(t.actor || '');
+      const byBadge = u.badge && act.includes(u.badge);
+      const byName = u.name && act.toLowerCase().includes(u.name.toLowerCase());
       if (byBadge || byName) {
-        myTrucksToday++;
-        myPalletsToday += Number(t.pallets || 0);
+        myTrucksToday += Number(t.trucks_count) || 1;
+        myPalletsToday += Number(t.pallets_count) || 0;
       }
     });
   } catch (e) {}
@@ -114,7 +115,7 @@ async function renderMyProfile() {
         <div>
           <div style="font-size:21px; font-weight:800; color:#fff;">${PULS.esc(u.name)}</div>
           <div style="font-size:13px; color:#8b93a7; margin-top:3px;">
-            ID: <b style="color:#c9d6ff;">${PULS.esc(u.badge)}</b> · График: <b style="color:#4ecdc4;">${PULS.esc(sheetTitle)}</b>
+            ID: <b style="color:#c9d6ff;">${PULS.esc(u.badge)}</b> · Роль: <b style="color:#6fa8ff;">${PULS.esc(u.role)}</b> · График: <b style="color:#4ecdc4;">${PULS.esc(sheetTitle)}</b>
           </div>
         </div>
         <div style="background:#1b2132; border:1px solid #353f59; color:#c9d6ff; font-size:12px; font-weight:800; padding:5px 12px; border-radius:8px; letter-spacing:0.6px;">

@@ -144,7 +144,8 @@ function paintActiveSchedule() {
     const rawName = String(r.emp_name || '').trim();
     const rawBadge = String(r.emp_badge || '').trim();
     const rawPhone = String(r.phone || '').trim().toUpperCase();
-    const isDivider = rawBadge === 'DIVIDER' || (!rawBadge && /^смена\b/i.test(rawName));
+    const hasAnyShift = Object.values(r.days || {}).some(v => String(v || '').trim() !== '');
+    const isDivider = rawBadge === 'DIVIDER' || (!rawBadge && /^смена\b/i.test(rawName)) || (!rawBadge && !rawName && !hasAnyShift);
 
     if (isDivider) {
       dividerCounter++;
@@ -165,16 +166,10 @@ function paintActiveSchedule() {
     const matchQ = !q || `${rawName} ${r.operation} ${isSeniorUser ? rawBadge : ''}`.toLowerCase().includes(q);
     if (!matchQ && rawName) return '';
 
-    // Исправление сдвига колонок в «Графике старших», если 1-й день (Д/Н/В/Б/П) попал в поле phone
-    const isShiftedSenior = Boolean(sheet.is_senior && SHIFT_META[rawPhone]);
-    const cleanPhone = isShiftedSenior ? '' : (r.phone || '');
-    const daysObj = Object.assign({}, r.days || {});
-    if (isShiftedSenior) {
-      for (let d = daysTotal; d >= 2; d--) {
-        daysObj[d] = daysObj[d - 1] || '';
-      }
-      daysObj[1] = rawPhone;
-    }
+    // Убираем лишнюю букву смены из колонки «Телефон» в «Графике старших» без сдвига дней
+    const hasGarbagePhone = Boolean(sheet.is_senior && SHIFT_META[rawPhone]);
+    const cleanPhone = hasGarbagePhone ? '' : (r.phone || '');
+    const daysObj = r.days || {};
 
     const showId = (isSeniorUser || isMe) ? (rawBadge || '—') : (rawBadge ? '••••••' : '—');
     const showPhone = (isSeniorUser || isMe) ? cleanPhone : (cleanPhone ? '••••••' : '');
@@ -265,25 +260,17 @@ async function applyShiftChoice(letter) {
   const row = rows.find(r => r.id === schedCtxTarget.rowId);
   if (!row) return;
 
-  const daysTotal = (sheet && sheet.days_count) || 31;
   const rawPhone = String(row.phone || '').trim().toUpperCase();
-  const isShiftedSenior = Boolean(sheet && sheet.is_senior && SHIFT_META[rawPhone]);
+  const hasGarbagePhone = Boolean(sheet && sheet.is_senior && SHIFT_META[rawPhone]);
+  if (hasGarbagePhone) row.phone = '';
 
   const nextDays = Object.assign({}, row.days || {});
-  if (isShiftedSenior) {
-    for (let d = daysTotal; d >= 2; d--) {
-      nextDays[d] = nextDays[d - 1] || '';
-    }
-    nextDays[1] = rawPhone;
-    row.phone = '';
-  }
-
   if (letter) nextDays[schedCtxTarget.dayNum] = letter;
   else delete nextDays[schedCtxTarget.dayNum];
 
   row.days = nextDays;
   paintActiveSchedule();
-  const patch = isShiftedSenior ? { days: nextDays, phone: '' } : { days: nextDays };
+  const patch = hasGarbagePhone ? { days: nextDays, phone: '' } : { days: nextDays };
   await sb.from('schedule_rows').update(patch).eq('id', row.id);
 }
 

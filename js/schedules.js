@@ -6,11 +6,11 @@ let schedCtxTarget = null;
 let schedAddSlotRowId = null;
 
 const SHIFT_META = {
-  'Д': { label: 'День (Д)',       bg: 'rgba(255, 224, 130, 0.78)', fg: '#3d2c00', bd: 'rgba(217, 173, 43, 0.55)' },
-  'Н': { label: 'Ночь (Н)',       bg: 'rgba(179, 212, 245, 0.78)', fg: '#0f2942', bd: 'rgba(105, 159, 214, 0.55)' },
-  'В': { label: 'Выходной (В)',   bg: 'rgba(186, 227, 198, 0.78)', fg: '#133820', bd: 'rgba(110, 179, 131, 0.55)' },
-  'Б': { label: 'Больничный (Б)', bg: 'rgba(244, 194, 194, 0.78)', fg: '#4a1414', bd: 'rgba(209, 125, 125, 0.55)' },
-  'П': { label: 'Пропуск (П)',    bg: 'rgba(237, 166, 166, 0.82)', fg: '#4f0e0e', bd: 'rgba(196, 98, 98, 0.6)' }
+  'Д': { label: 'День (Д)',       bg: 'rgba(255, 224, 130, 0.62)', fg: '#2b1e00', bd: 'rgba(217, 173, 43, 0.55)' },
+  'Н': { label: 'Ночь (Н)',       bg: 'rgba(179, 212, 245, 0.62)', fg: '#091d33', bd: 'rgba(105, 159, 214, 0.55)' },
+  'В': { label: 'Выходной (В)',   bg: 'rgba(186, 227, 198, 0.62)', fg: '#0b2915', bd: 'rgba(110, 179, 131, 0.55)' },
+  'Б': { label: 'Больничный (Б)', bg: 'rgba(244, 194, 194, 0.62)', fg: '#3b0c0c', bd: 'rgba(209, 125, 125, 0.55)' },
+  'П': { label: 'Пропуск (П)',    bg: 'rgba(237, 166, 166, 0.66)', fg: '#3d0808', bd: 'rgba(196, 98, 98, 0.6)' }
 };
 
 function renderSchedulesModule() {
@@ -130,7 +130,7 @@ function paintActiveSchedule() {
   const canEditStaff  = sheet.is_senior ? PULS.hasPerm('edit_senior_staff')  : PULS.hasPerm('edit_sched_staff');
   const todayDay = new Date().getDate();
 
-  const thStyle = 'background:rgba(226, 233, 246, 0.9); color:#1e293b; border-bottom:1px solid rgba(148, 163, 184, 0.55); border-right:1px solid rgba(148, 163, 184, 0.35);';
+  const thStyle = 'background:rgba(226, 233, 246, 0.56); color:#0f172a; border-bottom:1px solid rgba(148, 163, 184, 0.48); border-right:1px solid rgba(148, 163, 184, 0.32);';
   let dayHeaders = '';
   for (let d = 1; d <= (sheet.days_count || 31); d++) {
     const isToday = schedHighlightToday && d === todayDay;
@@ -149,8 +149,8 @@ function paintActiveSchedule() {
     // 1. Закрывающая полоса без номера смены (строка 17 и конечные полосы)
     if (rawBadge === 'CLOSING') {
       return `<tr>
-        <td colspan="5" style="background:rgba(203, 215, 238, 0.8); height:24px; border-top:1px solid rgba(100, 116, 139, 0.45); border-bottom:1px solid rgba(100, 116, 139, 0.45); padding:0;"></td>
-        <td colspan="${daysTotal}" style="background:rgba(218, 226, 242, 0.62); height:24px; border-top:1px solid rgba(100, 116, 139, 0.35); border-bottom:1px solid rgba(100, 116, 139, 0.35); padding:0;"></td>
+        <td colspan="5" style="background:rgba(203, 215, 238, 0.52); height:24px; border-top:1px solid rgba(100, 116, 139, 0.42); border-bottom:1px solid rgba(100, 116, 139, 0.42); padding:0;"></td>
+        <td colspan="${daysTotal}" style="background:rgba(218, 226, 242, 0.34); height:24px; border-top:1px solid rgba(100, 116, 139, 0.32); border-bottom:1px solid rgba(100, 116, 139, 0.32); padding:0;"></td>
       </tr>`;
     }
 
@@ -160,10 +160,10 @@ function paintActiveSchedule() {
       dividerCounter++;
       const divLabel = rawName || `Смена №${dividerCounter}`;
       return `<tr>
-        <td colspan="5" style="background:rgba(203, 215, 238, 0.88); color:#1e293b; font-weight:800; font-size:12px; letter-spacing:0.6px; text-transform:uppercase; border-top:1px solid rgba(100, 116, 139, 0.45); border-bottom:1px solid rgba(100, 116, 139, 0.45); padding:6px 12px;">
+        <td colspan="5" style="background:rgba(203, 215, 238, 0.58); color:#0f172a; font-weight:800; font-size:12px; letter-spacing:0.6px; text-transform:uppercase; border-top:1px solid rgba(100, 116, 139, 0.42); border-bottom:1px solid rgba(100, 116, 139, 0.42); padding:6px 12px;">
           ${PULS.esc(divLabel)}
         </td>
-        <td colspan="${daysTotal}" style="background:rgba(218, 226, 242, 0.68); border-top:1px solid rgba(100, 116, 139, 0.35); border-bottom:1px solid rgba(100, 116, 139, 0.35); padding:0;"></td>
+        <td colspan="${daysTotal}" style="background:rgba(218, 226, 242, 0.36); border-top:1px solid rgba(100, 116, 139, 0.32); border-bottom:1px solid rgba(100, 116, 139, 0.32); padding:0;"></td>
       </tr>`;
     }
 
@@ -194,8 +194,8 @@ function paintActiveSchedule() {
     for (let d = 1; d <= daysTotal; d++) {
       const code = String(daysObj[d] || '').toUpperCase();
       const meta = SHIFT_META[code];
-      const bg = meta ? meta.bg : 'rgba(255, 255, 255, 0.42)';
-      const fg = meta ? meta.fg : '#64748b';
+      const bg = meta ? meta.bg : 'rgba(255, 255, 255, 0.22)';
+      const fg = meta ? meta.fg : '#475569';
       const bd = meta ? `box-shadow:inset 0 0 0 1px ${meta.bd};` : '';
       const isToday = schedHighlightToday && d === todayDay;
       const todayRing = isToday ? 'box-shadow:inset 0 0 0 2px #7c5cff;' : bd;
@@ -205,12 +205,12 @@ function paintActiveSchedule() {
       cellsHtml += `<td ${ctxAttr}>${PULS.esc(code)}</td>`;
     }
 
-    return `<tr data-isme="${isMe ? '1' : '0'}" style="background:rgba(255, 255, 255, 0.52);${isMe ? 'outline:2px solid #16a34a;' : ''}">
-      <td class="num" style="color:#475569;font-weight:600;${cellBorder}">${empCounter}</td>
-      <td style="font-family:Consolas,monospace;color:#334155;${cellBorder}">${PULS.esc(showId)}</td>
+    return `<tr data-isme="${isMe ? '1' : '0'}" style="background:rgba(255, 255, 255, 0.34);${isMe ? 'outline:2px solid #16a34a;' : ''}">
+      <td class="num" style="color:#334155;font-weight:700;${cellBorder}">${empCounter}</td>
+      <td style="font-family:Consolas,monospace;color:#1e293b;font-weight:600;${cellBorder}">${PULS.esc(showId)}</td>
       ${fioCell}
-      <td style="color:#0f766e;font-weight:600;${cellBorder}">${PULS.esc(r.operation || '')}</td>
-      <td style="color:#334155;${cellBorder}">${PULS.esc(showPhone)}</td>
+      <td style="color:#0f5c56;font-weight:700;${cellBorder}">${PULS.esc(r.operation || '')}</td>
+      <td style="color:#1e293b;font-weight:600;${cellBorder}">${PULS.esc(showPhone)}</td>
       ${cellsHtml}
     </tr>`;
   }).join('');
@@ -222,7 +222,7 @@ function paintActiveSchedule() {
     : '';
 
   wrap.innerHTML = `
-    <div class="tbl-wrap" style="background:rgba(241, 245, 252, 0.82); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); border:1px solid rgba(255, 255, 255, 0.35); box-shadow:0 10px 28px rgba(0, 0, 0, 0.35);">
+    <div class="tbl-wrap" style="background:rgba(241, 245, 252, 0.42); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); border:1px solid rgba(255, 255, 255, 0.28); box-shadow:0 10px 28px rgba(0, 0, 0, 0.35);">
       <table class="tbl" style="color:#0f172a;">
         <thead>
           <tr>

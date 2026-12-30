@@ -1,6 +1,7 @@
 let schedSheetsCache = [];
 let schedRowsCache = {};
 let activeSchedId = null;
+let activeSchedMonth = '';
 let schedHighlightToday = false;
 let schedCtxTarget = null;
 let schedAddSlotRowId = null;
@@ -20,8 +21,11 @@ function renderSchedulesModule() {
 
   root.innerHTML = `
     <div class="floor-tabs" style="justify-content:space-between;">
-      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;" id="sched-sheets-tabs"></div>
-      ${canCreateMonth ? '<div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn-refresh" style="border-color:#7c5cff;color:#c9b8ff;" onclick="openNewSchedSheetModal()">➕ Новый лист / месяц</button></div>' : ''}
+      <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+        <select id="sched-month-select" class="search-input" style="max-width:190px;min-width:150px;padding:7px 12px;font-weight:700;border-color:#7c5cff;" onchange="onSchedMonthChange(this.value)"></select>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;" id="sched-sheets-tabs"></div>
+      </div>
+      ${canCreateMonth ? '<div style="display:flex;gap:8px;flex-wrap:wrap;"><button class="btn-refresh" style="border-color:#7c5cff;color:#c9b8ff;" onclick="openNewSchedSheetModal()">➕ Новый лист / месяц</button><button class="btn-danger" style="padding:7px 12px;font-size:13px;" onclick="deleteCurrentSchedSheet()" title="Удалить текущий лист">🗑️ Удалить лист</button></div>' : ''}
     </div>
 
     <div class="bar" id="sched-bar" style="display:none; margin-top:6px;">
@@ -60,14 +64,22 @@ function renderSchedulesModule() {
 
     <!-- Окно создания нового листа/месяца графика -->
     <div class="modal-overlay" id="sched-sheet-modal" onclick="if(event.target===this) closeNewSchedSheetModal()">
-      <div class="modal">
-        <div class="modal-title">📅 Создать новый лист графика</div>
-        <input id="ns-title" placeholder="Название отдела (например: Переупаковка)">
-        <input id="ns-month" placeholder="Месяц и год (например: Январь 2027)">
+      <div class="modal" style="width:390px;">
+        <div class="modal-title">📅 Создать график на новый месяц</div>
+        <div style="font-size:12px;color:#8b93a7;">Взять сотрудников и ритм смен из листа:</div>
+        <select id="ns-source-sheet" onchange="onNsSourceChange(this.value)"></select>
+        <input id="ns-title" placeholder="Название отдела (например: График парковка)">
+        <input id="ns-month" placeholder="Новый месяц (например: Январь)">
         <input id="ns-days" type="number" min="28" max="31" value="31" placeholder="Дней в месяце (28–31)">
-        <input id="ns-slots" type="number" min="1" max="80" value="15" placeholder="Количество строк (мест)">
+        <div id="ns-slots-wrap" style="display:none;">
+          <input id="ns-slots" type="number" min="1" max="80" value="15" placeholder="Количество строк (мест)">
+        </div>
+        <label id="ns-trend-wrap" style="display:flex;align-items:center;gap:8px;font-size:13px;color:#c9d6ff;">
+          <input type="checkbox" id="ns-auto-trend" checked style="width:18px;height:18px;accent-color:#7c5cff;">
+          <span>Автозаполнить смены по тенденции прошлого месяца</span>
+        </label>
         ${PULS.hasPerm('edit_senior_staff') ? '<label style="display:flex;align-items:center;gap:8px;font-size:14px;"><input type="checkbox" id="ns-senior" style="width:18px;height:18px;accent-color:#7c5cff;"><span>Это «График старших»</span></label>' : ''}
-        <button class="btn-add" onclick="submitNewSchedSheet()">✓ Создать график</button>
+        <button class="btn-add" id="ns-create-btn" onclick="submitNewSchedSheet()">✓ Создать график</button>
         <button class="btn-refresh" style="width:100%;" onclick="closeNewSchedSheetModal()">Отмена</button>
         <span class="modal-close" onclick="closeNewSchedSheetModal()">✕</span>
       </div>
@@ -99,34 +111,79 @@ function renderSchedulesModule() {
   loadSchedulesAll(false);
 }
 
-async function loadSchedulesAll(force) {
-  const canViewSenior = PULS.hasPerm('view_senior_sched');
-  const { data: sheets } = await sb.from('schedule_sheets').select('*').order('sort_order').order('title');
-  schedSheetsCache = (sheets || []).filter(s => canViewSenior || !s.is_senior);
+function getSheetMonthNorm(s) {
+  return String((s && s.month_label) || '').trim() || 'Декабрь';
+}
 
+function renderSchedMonthAndTabs() {
+  const monthSel = document.getElementById('sched-month-select');
   const tabsEl = document.getElementById('sched-sheets-tabs');
   if (!tabsEl) return;
 
   if (!schedSheetsCache.length) {
+    if (monthSel) monthSel.style.display = 'none';
     tabsEl.innerHTML = '';
     document.getElementById('sched-table-wrap').innerHTML = '<div class="empty">Листов графиков пока нет. Нажмите «➕ Новый лист / месяц».</div>';
     return;
   }
 
-  tabsEl.innerHTML = schedSheetsCache.map(s => `
+  const months = [];
+  schedSheetsCache.forEach(s => {
+    const m = getSheetMonthNorm(s);
+    if (!months.includes(m)) months.push(m);
+  });
+
+  if (activeSchedId) {
+    const curSheet = schedSheetsCache.find(s => s.id === activeSchedId);
+    if (curSheet) activeSchedMonth = getSheetMonthNorm(curSheet);
+  }
+  if (!activeSchedMonth || !months.includes(activeSchedMonth)) {
+    activeSchedMonth = months[0];
+  }
+
+  if (monthSel) {
+    monthSel.style.display = '';
+    monthSel.innerHTML = months.map(m => `<option value="${PULS.esc(m)}" ${m === activeSchedMonth ? 'selected' : ''}>📅 ${PULS.esc(m)}</option>`).join('');
+  }
+
+  const filteredSheets = schedSheetsCache.filter(s => getSheetMonthNorm(s) === activeSchedMonth);
+  tabsEl.innerHTML = filteredSheets.map(s => `
     <button class="floor-tab ${s.id === activeSchedId ? 'active' : ''}" onclick="selectSchedSheet('${PULS.esc(s.id)}')">
-      ${PULS.esc(s.title)}${s.month_label ? ` (${PULS.esc(s.month_label)})` : ''}
+      ${PULS.esc(s.title)}
     </button>
   `).join('');
 
-  if (!activeSchedId || !schedSheetsCache.some(s => s.id === activeSchedId)) {
-    activeSchedId = schedSheetsCache[0].id;
+  if (!activeSchedId || !filteredSheets.some(s => s.id === activeSchedId)) {
+    activeSchedId = filteredSheets[0] ? filteredSheets[0].id : null;
   }
-  await selectSchedSheet(activeSchedId, force);
+}
+
+function onSchedMonthChange(monthVal) {
+  activeSchedMonth = monthVal;
+  const filtered = schedSheetsCache.filter(s => getSheetMonthNorm(s) === activeSchedMonth);
+  activeSchedId = filtered[0] ? filtered[0].id : null;
+  renderSchedMonthAndTabs();
+  if (activeSchedId) selectSchedSheet(activeSchedId, false);
+}
+
+async function loadSchedulesAll(force) {
+  const canViewSenior = PULS.hasPerm('view_senior_sched');
+  const { data: sheets } = await sb.from('schedule_sheets').select('*').order('sort_order').order('title');
+  schedSheetsCache = (sheets || []).filter(s => canViewSenior || !s.is_senior);
+
+  renderSchedMonthAndTabs();
+  if (activeSchedId) {
+    await selectSchedSheet(activeSchedId, force);
+  }
 }
 
 async function selectSchedSheet(sheetId, force) {
   activeSchedId = sheetId;
+  const sheet = schedSheetsCache.find(s => s.id === sheetId);
+  if (sheet && getSheetMonthNorm(sheet) !== activeSchedMonth) {
+    activeSchedMonth = getSheetMonthNorm(sheet);
+    renderSchedMonthAndTabs();
+  }
   document.querySelectorAll('#sched-sheets-tabs .floor-tab').forEach(b => {
     b.classList.toggle('active', b.getAttribute('onclick').includes(`'${sheetId}'`));
   });
@@ -473,28 +530,173 @@ async function confirmApproveSchedSlot() {
   }
 }
 
-function openNewSchedSheetModal() { document.getElementById('sched-sheet-modal').classList.add('show'); }
-function closeNewSchedSheetModal() { document.getElementById('sched-sheet-modal').classList.remove('show'); }
+function getNextMonthLabel() {
+  const names = ['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
+  const nextIdx = (new Date().getMonth() + 1) % 12;
+  return names[nextIdx];
+}
+
+function predictNextMonthDays(prevDaysObj, prevDaysCount, newDaysCount) {
+  const totalPrev = prevDaysCount || 31;
+  const seq = [];
+  for (let d = 1; d <= totalPrev; d++) {
+    seq.push(String((prevDaysObj && prevDaysObj[d]) || '').trim().toUpperCase());
+  }
+
+  const workCodes = ['Д', 'Н', 'В'];
+  if (!seq.some(c => workCodes.includes(c))) return {};
+
+  // Подбираем наиболее точную длину повторяющегося цикла сотрудника (4 дня для 2/2, либо 2, 3, 6, 7)
+  let bestLen = 4;
+  let bestScore = -1;
+  [4, 3, 2, 6, 7].forEach(L => {
+    let matches = 0;
+    let checks = 0;
+    for (let i = Math.max(L, totalPrev - L * 3); i < totalPrev; i++) {
+      if (workCodes.includes(seq[i]) && workCodes.includes(seq[i - L])) {
+        checks++;
+        if (seq[i] === seq[i - L]) matches++;
+      }
+    }
+    const score = checks > 0 ? (matches / checks) + (L === 4 ? 0.05 : 0) : (L === 4 ? 0.01 : 0);
+    if (score > bestScore) {
+      bestScore = score;
+      bestLen = L;
+    }
+  });
+
+  // Собираем шаблон цикла из последних дней месяца (если в конце был Б/П — берём из предыдущего цикла)
+  const template = [];
+  for (let k = 0; k < bestLen; k++) {
+    const pos = totalPrev - bestLen + k;
+    let val = pos >= 0 ? seq[pos] : '';
+    if (!workCodes.includes(val)) {
+      for (let back = pos - bestLen; back >= 0; back -= bestLen) {
+        if (workCodes.includes(seq[back])) { val = seq[back]; break; }
+      }
+    }
+    template.push(workCodes.includes(val) ? val : 'В');
+  }
+
+  const nextDays = {};
+  for (let d = 1; d <= newDaysCount; d++) {
+    nextDays[d] = template[(d - 1) % bestLen];
+  }
+  return nextDays;
+}
+
+function onNsSourceChange(srcId) {
+  const slotsWrap = document.getElementById('ns-slots-wrap');
+  const trendWrap = document.getElementById('ns-trend-wrap');
+  const titleInp = document.getElementById('ns-title');
+  const seniorChk = document.getElementById('ns-senior');
+
+  if (!srcId) {
+    if (slotsWrap) slotsWrap.style.display = '';
+    if (trendWrap) trendWrap.style.display = 'none';
+    return;
+  }
+
+  if (slotsWrap) slotsWrap.style.display = 'none';
+  if (trendWrap) trendWrap.style.display = 'flex';
+
+  const srcSheet = schedSheetsCache.find(s => s.id === srcId);
+  if (srcSheet) {
+    if (titleInp) titleInp.value = srcSheet.title;
+    if (seniorChk) seniorChk.checked = Boolean(srcSheet.is_senior);
+  }
+}
+
+function openNewSchedSheetModal() {
+  const srcSel = document.getElementById('ns-source-sheet');
+  const monthInp = document.getElementById('ns-month');
+  if (monthInp) monthInp.value = getNextMonthLabel();
+
+  if (srcSel) {
+    const opts = schedSheetsCache.map(s =>
+      `<option value="${PULS.esc(s.id)}" ${s.id === activeSchedId ? 'selected' : ''}>На основе: ${PULS.esc(s.title)} (${PULS.esc(getSheetMonthNorm(s))})</option>`
+    );
+    opts.push('<option value="">➕ Пустой лист (с нуля)</option>');
+    srcSel.innerHTML = opts.join('');
+    onNsSourceChange(srcSel.value);
+  }
+  document.getElementById('sched-sheet-modal').classList.add('show');
+}
+
+function closeNewSchedSheetModal() {
+  document.getElementById('sched-sheet-modal').classList.remove('show');
+}
 
 async function submitNewSchedSheet() {
+  const srcId = document.getElementById('ns-source-sheet') ? document.getElementById('ns-source-sheet').value : '';
   const title = document.getElementById('ns-title').value.trim();
-  const monthLabel = document.getElementById('ns-month').value.trim();
+  const monthLabel = document.getElementById('ns-month').value.trim() || getNextMonthLabel();
   const daysCount = Math.min(31, Math.max(28, parseInt(document.getElementById('ns-days').value, 10) || 31));
   const slotsCount = Math.min(80, Math.max(1, parseInt(document.getElementById('ns-slots').value, 10) || 15));
+  const autoTrend = Boolean(document.getElementById('ns-auto-trend') && document.getElementById('ns-auto-trend').checked);
   const isSenior = Boolean(document.getElementById('ns-senior') && document.getElementById('ns-senior').checked);
   if (!title) { alert('Введите название отдела'); return; }
 
+  const btn = document.getElementById('ns-create-btn');
+  if (btn) { btn.disabled = true; btn.textContent = 'Создание…'; }
+
   const id = 'sched_' + Date.now();
-  await sb.from('schedule_sheets').insert({ id, title, month_label: monthLabel, is_senior: isSenior, days_count: daysCount, sort_order: schedSheetsCache.length + 1 });
+  await sb.from('schedule_sheets').insert({
+    id,
+    title,
+    month_label: monthLabel,
+    is_senior: isSenior,
+    days_count: daysCount,
+    sort_order: schedSheetsCache.length + 1
+  });
 
   const batch = [];
-  for (let i = 1; i <= slotsCount; i++) {
-    batch.push({ sheet_id: id, row_order: i });
+  if (srcId) {
+    const srcSheet = schedSheetsCache.find(s => s.id === srcId);
+    const { data: srcRows } = await sb.from('schedule_rows').select('*').eq('sheet_id', srcId).order('row_order');
+    (srcRows || []).forEach((r, idx) => {
+      const badge = String(r.emp_badge || '').trim();
+      const isSpecial = badge === 'DIVIDER' || badge === 'CLOSING';
+      const nextDays = (!isSpecial && autoTrend && r.emp_name)
+        ? predictNextMonthDays(r.days || {}, (srcSheet && srcSheet.days_count) || 31, daysCount)
+        : {};
+      batch.push({
+        sheet_id: id,
+        row_order: idx + 1,
+        emp_badge: r.emp_badge || '',
+        emp_name: r.emp_name || '',
+        operation: r.operation || '',
+        phone: r.phone || '',
+        days: nextDays
+      });
+    });
+  } else {
+    for (let i = 1; i <= slotsCount; i++) {
+      batch.push({ sheet_id: id, row_order: i });
+    }
   }
-  await sb.from('schedule_rows').insert(batch);
 
+  if (batch.length) {
+    await sb.from('schedule_rows').insert(batch);
+  }
+
+  if (btn) { btn.disabled = false; btn.textContent = '✓ Создать график'; }
   closeNewSchedSheetModal();
+  activeSchedMonth = monthLabel;
   activeSchedId = id;
+  loadSchedulesAll(true);
+}
+
+async function deleteCurrentSchedSheet() {
+  if (!activeSchedId) return;
+  const sheet = schedSheetsCache.find(s => s.id === activeSchedId);
+  if (!sheet) return;
+  if (!confirm(`Удалить лист «${sheet.title} (${getSheetMonthNorm(sheet)})» целиком?`)) return;
+
+  await sb.from('schedule_rows').delete().eq('sheet_id', activeSchedId);
+  await sb.from('schedule_sheets').delete().eq('id', activeSchedId);
+  delete schedRowsCache[activeSchedId];
+  activeSchedId = null;
   loadSchedulesAll(true);
 }
 

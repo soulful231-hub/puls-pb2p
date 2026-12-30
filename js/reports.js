@@ -267,75 +267,85 @@ function paintOccupancySummary() {
   const deg = Math.min(360, Math.round((totPctNum / 100) * 360));
   const freePct = totCap ? ((totFree / totCap) * 100).toFixed(1) : '0.0';
 
-  // Классическая сводка «Заполненность Полиметалл / ПБ2П» (как в старой таблице)
+  // Классическая сводка «Заполненность Полиметалл / ПБ2П» (светлый Excel-стиль в режиме скриншота, тёмный в обычном)
+  const isLightShot = isShot && occViewMode === 'classic';
+  const xlBd = isLightShot ? '1px solid #4b5563' : '1px solid #35415c';
+  const xlHeadBg = isLightShot ? '#a6c1d1' : '#263547';
+  const xlHeadFg = isLightShot ? '#000000' : '#ffffff';
+  const xlRowBg = isLightShot ? '#cfe0e8' : '#1c2536';
+  const xlRowFg = isLightShot ? '#000000' : '#d6e2ff';
+
   const classicTopCols = occCache.map(f => {
     const cap = Number(f.capacity) || 0;
     const fil = Number(f.filled) || 0;
     const free = Math.max(0, cap - fil);
     return `
-      <td style="padding:0;vertical-align:top;border:1px solid #35415c;min-width:145px;">
-        <div style="background:#263547;color:#fff;font-weight:800;padding:5px 8px;border-bottom:1px solid #35415c;">${PULS.esc(f.label)}</div>
-        <div style="background:#1c2536;color:#d6e2ff;padding:4px 8px;border-bottom:1px solid #2b354d;font-size:12px;">Вместимость - <b>${cap}</b></div>
-        <div style="background:#18202e;color:#fff;padding:4px 8px;border-bottom:1px solid #2b354d;font-size:12px;">Заполнено - <b>${fil}</b></div>
-        <div style="background:#1c2536;color:#9cd6ae;padding:4px 8px;font-size:12px;">Остаток - <b>${free}</b></div>
+      <td style="padding:0;vertical-align:top;border:${xlBd};min-width:140px;">
+        <div style="background:${xlHeadBg};color:${xlHeadFg};font-weight:700;padding:4px 8px;border-bottom:${xlBd};font-size:13px;">${PULS.esc(f.label)}</div>
+        <div style="background:${xlRowBg};color:${xlRowFg};padding:3px 8px;border-bottom:${xlBd};font-size:13px;">Вместимость - ${cap}</div>
+        <div style="background:${xlRowBg};color:${xlRowFg};padding:3px 8px;border-bottom:${xlBd};font-size:13px;">Заполнено - ${fil}</div>
+        <div style="background:${xlRowBg};color:${isLightShot ? '#000000' : '#9cd6ae'};padding:3px 8px;font-size:13px;">Остаток - ${free}</div>
       </td>`;
   }).join('');
 
-  const classicRowsHtml = occCache.map(f => {
+  const classicRowsHtml = occCache.map((f, i) => {
     const cap = Number(f.capacity) || 0;
     const fil = Number(f.filled) || 0;
     const free = Math.max(0, cap - fil);
     const pNum = cap ? (fil / cap) * 100 : 0;
-    const barCol = pNum >= 96 ? '#d9534f' : '#e6b84c';
+    const barCol = isLightShot ? (pNum >= 90 ? '#e5b84b' : '#d45d5d') : (pNum >= 96 ? '#d9534f' : '#e6b84c');
+    const trBg = isLightShot ? (i % 2 === 1 ? '#e8eef8' : '#ffffff') : 'transparent';
+    const tdSt = isLightShot ? `border:${xlBd};padding:3px 8px;color:#000;` : '';
     return `
-      <tr>
-        <td class="num" style="font-weight:800;color:#fff;">${Number(f.floor_num)}</td>
-        <td class="num">${PULS.fmtInt(cap)}</td>
-        <td class="num" style="color:#fff;font-weight:700;">${PULS.fmtInt(fil)}</td>
-        <td class="num" style="color:#9cd6ae;font-weight:700;">${PULS.fmtInt(free)}</td>
-        <td class="num" style="font-weight:800;color:${barCol};">${pNum.toFixed(1).replace('.', ',')}%</td>
-        <td style="min-width:110px;">
-          <div style="background:#121620;border:1px solid #35415c;height:14px;border-radius:3px;overflow:hidden;">
+      <tr style="background:${trBg};">
+        <td class="num" style="font-weight:700;${tdSt || 'color:#fff;'}">${Number(f.floor_num)}</td>
+        <td class="num" style="font-weight:700;${tdSt}">${PULS.fmtInt(cap)}</td>
+        <td class="num" style="${tdSt || 'color:#fff;font-weight:700;'}">${PULS.fmtInt(fil)}</td>
+        <td class="num" style="font-weight:700;${tdSt || 'color:#9cd6ae;'}">${PULS.fmtInt(free)}</td>
+        <td class="num" style="font-weight:700;${tdSt || 'color:' + barCol + ';'}">${pNum.toFixed(1).replace('.', ',')}%</td>
+        <td style="min-width:110px;${isLightShot ? 'border:' + xlBd + ';padding:3px 6px;' : ''}">
+          <div style="background:${isLightShot ? '#f3f4f6' : '#121620'};border:1px solid ${isLightShot ? '#9ca3af' : '#35415c'};height:14px;overflow:hidden;">
             <div style="width:${Math.min(100, pNum).toFixed(1)}%;height:100%;background:${barCol};"></div>
           </div>
         </td>
       </tr>`;
   }).join('');
 
-  const totBarCol = totPctNum >= 96 ? '#d9534f' : '#e6b84c';
+  const totBarCol = isLightShot ? '#e5b84b' : (totPctNum >= 96 ? '#d9534f' : '#e6b84c');
+  const xlTd = isLightShot ? `border:${xlBd};padding:3px 8px;color:#000;` : '';
 
   const classicHtml = `
-    <div class="tbl-wrap" style="margin-bottom:14px;">
-      <div style="font-size:14px;font-weight:800;color:#fff;margin-bottom:6px;">Заполненность Полиметалл</div>
+    <div style="margin-bottom:8px;overflow-x:auto;">
+      <div style="font-size:14px;font-weight:700;color:${isLightShot ? '#000' : '#fff'};margin-bottom:4px;">Заполненность Полиметалл</div>
       <table style="width:100%;border-collapse:collapse;">
         <tr>${classicTopCols}</tr>
       </table>
     </div>
 
-    <div style="display:grid;grid-template-columns:minmax(0, 1.55fr) minmax(240px, 0.85fr);gap:14px;align-items:start;">
-      <div class="tbl-wrap">
-        <div style="font-size:13px;font-weight:800;color:#c9d6ff;margin-bottom:6px;">Сводная по этажам</div>
-        <table class="tbl" style="font-size:12px;">
+    <div style="display:grid;grid-template-columns:minmax(0, 1.55fr) minmax(240px, 0.85fr);gap:24px;align-items:start;">
+      <div style="overflow-x:auto;">
+        <div style="font-size:13px;font-weight:700;color:${isLightShot ? '#000' : '#c9d6ff'};margin-bottom:4px;">Сводная по этажам</div>
+        <table class="tbl" style="font-size:13px;border-collapse:collapse;${isLightShot ? 'background:#fff;color:#000;' : ''}">
           <thead>
-            <tr style="background:#263547;">
-              <th>Этаж</th>
-              <th class="num">Вместимость</th>
-              <th class="num">Заполнено</th>
-              <th class="num">Остаток мест</th>
-              <th class="num">Готовность</th>
-              <th>Прогресс</th>
+            <tr>
+              <th style="${isLightShot ? 'background:#c5d9f1;color:#000;border:' + xlBd + ';padding:4px 8px;text-transform:none;' : 'background:#263547;'}">Этаж</th>
+              <th class="num" style="${isLightShot ? 'background:#c5d9f1;color:#000;border:' + xlBd + ';padding:4px 8px;text-transform:none;' : 'background:#263547;'}">Вместимость</th>
+              <th class="num" style="${isLightShot ? 'background:#c5d9f1;color:#000;border:' + xlBd + ';padding:4px 8px;text-transform:none;' : 'background:#263547;'}">Заполнено</th>
+              <th class="num" style="${isLightShot ? 'background:#c5d9f1;color:#000;border:' + xlBd + ';padding:4px 8px;text-transform:none;' : 'background:#263547;'}">Остаток мест</th>
+              <th class="num" style="${isLightShot ? 'background:#c5d9f1;color:#000;border:' + xlBd + ';padding:4px 8px;text-transform:none;' : 'background:#263547;'}">Готовность</th>
+              <th style="${isLightShot ? 'background:#c5d9f1;color:#000;border:' + xlBd + ';padding:4px 8px;text-transform:none;' : 'background:#263547;'}">Прогресс</th>
             </tr>
           </thead>
           <tbody>
             ${classicRowsHtml}
-            <tr style="background:#222c40;font-weight:800;">
-              <td>Итого</td>
-              <td class="num">${PULS.fmtInt(totCap)}</td>
-              <td class="num" style="color:#fff;">${PULS.fmtInt(totFil)}</td>
-              <td class="num" style="color:#9cd6ae;">${PULS.fmtInt(totFree)}</td>
-              <td class="num" style="color:${totBarCol};">${totPct.replace('.', ',')}%</td>
-              <td>
-                <div style="background:#121620;border:1px solid #35415c;height:14px;border-radius:3px;overflow:hidden;">
+            <tr style="background:${isLightShot ? '#d9e1f2' : '#222c40'};font-weight:800;">
+              <td style="${xlTd}">Итого</td>
+              <td class="num" style="${xlTd}">${Number(totCap)}</td>
+              <td class="num" style="${xlTd || 'color:#fff;'}">${Number(totFil)}</td>
+              <td class="num" style="${xlTd || 'color:#9cd6ae;'}">${Number(totFree)}</td>
+              <td class="num" style="${xlTd || 'color:' + totBarCol + ';'}">${totPct.replace('.', ',')}%</td>
+              <td style="${isLightShot ? 'border:' + xlBd + ';padding:3px 6px;' : ''}">
+                <div style="background:${isLightShot ? '#f3f4f6' : '#121620'};border:1px solid ${isLightShot ? '#9ca3af' : '#35415c'};height:14px;overflow:hidden;">
                   <div style="width:${Math.min(100, totPctNum).toFixed(1)}%;height:100%;background:${totBarCol};"></div>
                 </div>
               </td>
@@ -344,20 +354,20 @@ function paintOccupancySummary() {
         </table>
       </div>
 
-      <div class="tbl-wrap">
-        <div style="font-size:13px;font-weight:800;color:transparent;margin-bottom:6px;user-select:none;">.</div>
-        <table class="tbl" style="font-size:12px;">
+      <div style="overflow-x:auto;">
+        <div style="font-size:13px;font-weight:700;color:transparent;margin-bottom:4px;user-select:none;">.</div>
+        <table class="tbl" style="font-size:13px;border-collapse:collapse;${isLightShot ? 'background:#fff;color:#000;' : ''}">
           <thead>
-            <tr style="background:#1c3b4d;">
-              <th colspan="2" style="color:#fff;">Итого по ПБ2П</th>
+            <tr>
+              <th colspan="2" style="${isLightShot ? 'background:#0c2d3c;color:#fff;border:' + xlBd + ';padding:4px 8px;text-transform:none;' : 'background:#1c3b4d;color:#fff;'}">Итого по ПБ2П</th>
             </tr>
           </thead>
           <tbody>
-            <tr><td>Вместимость</td><td class="num" style="font-weight:800;color:#fff;">${PULS.fmtInt(totCap)}</td></tr>
-            <tr><td>Заполнено</td><td class="num" style="font-weight:800;color:#fff;">${PULS.fmtInt(totFil)}</td></tr>
-            <tr><td>Остаток мест</td><td class="num" style="font-weight:800;color:#9cd6ae;">${PULS.fmtInt(totFree)}</td></tr>
-            <tr><td>Заполненность</td><td class="num" style="font-weight:800;color:${totBarCol};">${totPct.replace('.', ',')}%</td></tr>
-            <tr><td>Свободно</td><td class="num" style="font-weight:800;color:#9cd6ae;">${freePct.replace('.', ',')}%</td></tr>
+            <tr style="${isLightShot ? 'background:#eef5f8;' : ''}"><td style="${xlTd}">Вместимость</td><td class="num" style="font-weight:700;${xlTd || 'color:#fff;'}">${PULS.fmtInt(totCap)}</td></tr>
+            <tr style="${isLightShot ? 'background:#ffffff;' : ''}"><td style="${xlTd}">Заполнено</td><td class="num" style="font-weight:700;${xlTd || 'color:#fff;'}">${PULS.fmtInt(totFil)}</td></tr>
+            <tr style="${isLightShot ? 'background:#eef5f8;' : ''}"><td style="${xlTd}">Остаток мест</td><td class="num" style="font-weight:700;${xlTd || 'color:#9cd6ae;'}">${PULS.fmtInt(totFree)}</td></tr>
+            <tr style="${isLightShot ? 'background:#ffffff;' : ''}"><td style="${xlTd}">Заполненность</td><td class="num" style="font-weight:700;${xlTd || 'color:' + totBarCol + ';'}">${totPct.replace('.', ',')}%</td></tr>
+            <tr style="${isLightShot ? 'background:#eef5f8;' : ''}"><td style="${xlTd}">Свободно</td><td class="num" style="font-weight:700;${xlTd || 'color:#9cd6ae;'}">${freePct.replace('.', ',')}%</td></tr>
           </tbody>
         </table>
       </div>
@@ -425,8 +435,8 @@ function paintOccupancySummary() {
       </div>
     </div>
 
-    <div class="panel" id="occ-shot-panel" style="margin-bottom:14px;${isShot ? 'padding:12px 14px;' : ''}">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:${isShot ? '10px' : '14px'};">
+    <div class="panel" id="occ-shot-panel" style="margin-bottom:14px;${isShot ? 'padding:12px 14px;' : ''}${isLightShot ? 'background:#ffffff;color:#000000;border-radius:4px;border:1px solid #9ca3af;' : ''}">
+      <div style="display:${isLightShot ? 'none' : 'flex'};justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:${isShot ? '10px' : '14px'};">
         <div>
           <div style="font-size:${isShot ? '16px' : '19px'};font-weight:800;color:#fff;">📊 Заполненность Невинномысск ПБ2П</div>
           <div style="font-size:11px;color:#8b93a7;margin-top:2px;">Актуально на: ${PULS.esc(lastUpd)}</div>

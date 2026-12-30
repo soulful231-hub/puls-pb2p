@@ -72,6 +72,28 @@ function renderSchedulesModule() {
         <span class="modal-close" onclick="closeNewSchedSheetModal()">✕</span>
       </div>
     </div>
+
+    <!-- Контекстное меню (ПКМ) для пустой строки (+) -->
+    <div id="sched-slot-ctx-menu" class="profile-menu" style="position:fixed; min-width:210px; z-index:265;">
+      <div style="padding:6px 10px; font-size:11px; color:#8b93a7; text-transform:uppercase;">Свободное место</div>
+      <div class="nav-item" style="padding:8px 10px; color:#ff9b9b;" onclick="deleteEmptySchedSlot()">🗑️ Удалить место (строку)</div>
+    </div>
+
+    <!-- Окно согласования места с руководителем -->
+    <div class="modal-overlay" id="sched-approve-modal" onclick="if(event.target===this) closeApproveSlotModal()">
+      <div class="modal" style="width:390px;">
+        <div class="modal-title" style="color:#ffb07c;">⚠️ Согласование места</div>
+        <div style="font-size:13px; color:#c9cfdd; line-height:1.45;">
+          Добавление нового места в график сотрудников проводится <b>строго по согласованию с руководителем</b>.
+        </div>
+        <div style="font-size:12px; color:#8b93a7; margin-top:4px;">В какую смену добавить место?</div>
+        <select id="approve-shift-select"></select>
+        <div style="font-size:12px; color:#8b93a7; margin-top:2px;">Подтвердите, что разрешение от руководителя получено:</div>
+        <button class="btn-add" id="approve-confirm-btn" onclick="confirmApproveSchedSlot()">✓ Подтверждаю, согласование имеется</button>
+        <button class="btn-refresh" style="width:100%;" onclick="closeApproveSlotModal()">Отмена</button>
+        <span class="modal-close" onclick="closeApproveSlotModal()">✕</span>
+      </div>
+    </div>
   `;
 
   loadSchedulesAll(false);
@@ -188,7 +210,7 @@ function paintActiveSchedule() {
 
     let fioCell = '';
     if (!rawName && canEditStaff) {
-      fioCell = `<td style="text-align:center;cursor:pointer;background:rgba(209, 250, 229, 0.65);${cellBorder}" onclick="openSchedEmpModal('${r.id}')"><span style="color:#059669;font-weight:900;font-size:18px;">+</span></td>`;
+      fioCell = `<td style="text-align:center;cursor:pointer;background:rgba(209, 250, 229, 0.65);${cellBorder}" title="ЛКМ — добавить сотрудника, ПКМ — удалить место" onclick="openSchedEmpModal('${r.id}')" oncontextmenu="openSchedSlotCtx(event, '${r.id}'); return false;"><span style="color:#059669;font-weight:900;font-size:18px;">+</span></td>`;
     } else {
       const delBtn = (rawName && canEditStaff)
         ? `<button class="btn-danger" style="padding:1px 6px;font-size:11px;margin-left:6px;background:rgba(220,38,38,0.14);color:#b91c1c;border-color:rgba(220,38,38,0.45);" title="Освободить место" onclick="clearSchedRow('${r.id}', '${PULS.esc(rawName)}')">🗑️</button>`
@@ -269,9 +291,34 @@ function openSchedCtx(e, rowId, dayNum) {
   m.style.top  = Math.min(window.innerHeight - 260, e.clientY) + 'px';
   m.classList.add('show');
 }
+let schedSlotCtxRowId = null;
+
+function openSchedSlotCtx(e, rowId) {
+  e.preventDefault();
+  e.stopPropagation();
+  schedSlotCtxRowId = rowId;
+  const sm = document.getElementById('sched-ctx-menu');
+  if (sm) sm.classList.remove('show');
+  const m = document.getElementById('sched-slot-ctx-menu');
+  if (!m) return;
+  m.style.left = Math.min(window.innerWidth - 220, e.clientX) + 'px';
+  m.style.top  = Math.min(window.innerHeight - 120, e.clientY) + 'px';
+  m.classList.add('show');
+}
+
+async function deleteEmptySchedSlot() {
+  if (!schedSlotCtxRowId || !activeSchedId) return;
+  const rowId = schedSlotCtxRowId;
+  schedSlotCtxRowId = null;
+  await sb.from('schedule_rows').delete().eq('id', rowId);
+  selectSchedSheet(activeSchedId, true);
+}
+
 document.addEventListener('click', () => {
   const m = document.getElementById('sched-ctx-menu');
   if (m) m.classList.remove('show');
+  const m2 = document.getElementById('sched-slot-ctx-menu');
+  if (m2) m2.classList.remove('show');
 });
 
 async function applyShiftChoice(letter) {
@@ -325,10 +372,72 @@ async function clearSchedRow(rowId, empName) {
   selectSchedSheet(activeSchedId, true);
 }
 
-async function addEmptySchedSlot() {
+function addEmptySchedSlot() {
   if (!activeSchedId) return;
   const rows = schedRowsCache[activeSchedId] || [];
-  await sb.from('schedule_rows').insert({ sheet_id: activeSchedId, row_order: rows.length + 1 });
+  const sel = document.getElementById('approve-shift-select');
+  if (!sel) return;
+
+  const dividers = [];
+  rows.forEach((r, idx) => {
+    const nm = String(r.emp_name || '').trim();
+    const bg = String(r.emp_badge || '').trim();
+    if (bg === 'DIVIDER' || (!bg && /^смена\b/i.test(nm))) {
+      dividers.push({ idx, label: nm || `Смена №${dividers.length + 1}` });
+    }
+  });
+
+  if (dividers.length) {
+    sel.innerHTML = dividers.map(d => `<option value="${d.idx}">${PULS.esc(d.label)}</option>`).join('');
+  } else {
+    sel.innerHTML = '<option value="-1">В конец графика</option>';
+  }
+  document.getElementById('sched-approve-modal').classList.add('show');
+}
+
+function closeApproveSlotModal() {
+  const m = document.getElementById('sched-approve-modal');
+  if (m) m.classList.remove('show');
+}
+
+async function confirmApproveSchedSlot() {
+  if (!activeSchedId) return;
+  const btn = document.getElementById('approve-confirm-btn');
+  if (btn) btn.disabled = true;
+
+  const rows = (schedRowsCache[activeSchedId] || []).slice();
+  const sel = document.getElementById('approve-shift-select');
+  const startDivIdx = sel ? parseInt(sel.value, 10) : -1;
+
+  // Определяем точку вставки: сразу перед следующим разделителем смены или перед CLOSING
+  let insertAt = rows.length;
+  if (startDivIdx >= 0) {
+    for (let i = startDivIdx + 1; i < rows.length; i++) {
+      const nm = String(rows[i].emp_name || '').trim();
+      const bg = String(rows[i].emp_badge || '').trim();
+      if (bg === 'DIVIDER' || bg === 'CLOSING' || (!bg && /^смена\b/i.test(nm))) {
+        insertAt = i;
+        break;
+      }
+    }
+  } else {
+    const closingIdx = rows.findIndex(r => String(r.emp_badge || '').trim() === 'CLOSING');
+    if (closingIdx !== -1) insertAt = closingIdx;
+  }
+
+  // Сдвигаем row_order у строк после точки вставки
+  for (let i = insertAt; i < rows.length; i++) {
+    await sb.from('schedule_rows').update({ row_order: i + 2 }).eq('id', rows[i].id);
+  }
+  await sb.from('schedule_rows').insert({
+    sheet_id: activeSchedId,
+    row_order: insertAt + 1,
+    emp_badge: '',
+    emp_name: ''
+  });
+
+  if (btn) btn.disabled = false;
+  closeApproveSlotModal();
   selectSchedSheet(activeSchedId, true);
 }
 

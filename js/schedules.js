@@ -33,7 +33,7 @@ function renderSchedulesModule() {
     <div id="sched-table-wrap"><div class="empty">Загрузка графиков…</div></div>
 
     <!-- Контекстное меню смен (ПКМ) -->
-    <div id="sched-ctx-menu" class="profile-menu" style="position:fixed; min-width:210px; z-index:260;">
+    <div id="sched-ctx-menu" class="profile-menu" style="position:fixed; right:auto; width:220px; min-width:210px; max-width:240px; z-index:260;">
       <div style="padding:6px 10px; font-size:11px; color:#8b93a7; text-transform:uppercase;">Выставить смену</div>
       <div class="nav-item" style="padding:8px 10px;" onclick="applyShiftChoice('Д')"><span style="display:inline-block;width:14px;height:14px;border-radius:4px;background:#ffe082;border:1px solid #d9ad2b;"></span> День (Д)</div>
       <div class="nav-item" style="padding:8px 10px;" onclick="applyShiftChoice('Н')"><span style="display:inline-block;width:14px;height:14px;border-radius:4px;background:#b3d4f5;border:1px solid #699fd6;"></span> Ночь (Н)</div>
@@ -74,7 +74,7 @@ function renderSchedulesModule() {
     </div>
 
     <!-- Контекстное меню (ПКМ) для пустой строки (+) -->
-    <div id="sched-slot-ctx-menu" class="profile-menu" style="position:fixed; min-width:210px; z-index:265;">
+    <div id="sched-slot-ctx-menu" class="profile-menu" style="position:fixed; right:auto; width:225px; min-width:210px; max-width:240px; z-index:265;">
       <div style="padding:6px 10px; font-size:11px; color:#8b93a7; text-transform:uppercase;">Свободное место</div>
       <div class="nav-item" style="padding:8px 10px; color:#ff9b9b;" onclick="deleteEmptySchedSlot()">🗑️ Удалить место (строку)</div>
     </div>

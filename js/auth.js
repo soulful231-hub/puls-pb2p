@@ -23,8 +23,8 @@ document.addEventListener('click', (e) => {
 function showView(name) {
   const isSenior = PULS.isSeniorOrAbove();
   const permByView = {
-    plan: 'view_plan', sched: 'view_sched', trucks: 'view_trucks',
-    reports: 'view_reports', barcode: 'view_barcode', import: 'view_import'
+    sched: 'view_sched', trucks: 'view_trucks',
+    reports: 'view_reports', barcode: 'view_barcode', import: 'view_import', game: 'view_game'
   };
   if (name === 'roles' && !(PULS.user && PULS.user.role === 'Создатель')) {
     name = isSenior ? 'welcome' : 'my';
@@ -152,6 +152,8 @@ function applyPermissionsUI(silent) {
   document.getElementById('nav-reports').style.display = PULS.hasPerm('view_reports') ? '' : 'none';
   document.getElementById('nav-barcode').style.display = PULS.hasPerm('view_barcode') ? '' : 'none';
   document.getElementById('nav-import').style.display  = PULS.hasPerm('view_import') ? '' : 'none';
+  const navGame = document.getElementById('nav-game');
+  if (navGame) navGame.style.display = PULS.hasPerm('view_game') ? '' : 'none';
   const navRoles = document.getElementById('nav-roles');
   if (navRoles) navRoles.style.display = isCreator ? '' : 'none';
 

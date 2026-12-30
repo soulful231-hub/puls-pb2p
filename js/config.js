@@ -8,31 +8,28 @@ window.PULS = {
   appConfig: null,
   DEFAULT_PERMS: {
     'Кладовщик': {
-      view_plan: false,
       view_sched: true, edit_sched_shifts: false, edit_sched_staff: false,
       view_senior_sched: false, edit_senior_shifts: false, edit_senior_staff: false,
       view_trucks: true, manage_trucks: false,
       view_reports: false, rep_occupancy: false, rep_analytics: false, rep_shift: false, rep_trucks: false,
       view_barcode: false, bc_history: false, undo_barcode: false,
-      view_import: false
+      view_import: false, view_game: true
     },
     'Старший': {
-      view_plan: true,
       view_sched: true, edit_sched_shifts: true, edit_sched_staff: true,
       view_senior_sched: true, edit_senior_shifts: false, edit_senior_staff: false,
       view_trucks: false, manage_trucks: false,
       view_reports: true, rep_occupancy: true, rep_analytics: true, rep_shift: true, rep_trucks: true,
       view_barcode: true, bc_history: true, undo_barcode: true,
-      view_import: true
+      view_import: true, view_game: true
     },
     'Руководитель': {
-      view_plan: true,
       view_sched: true, edit_sched_shifts: true, edit_sched_staff: true,
       view_senior_sched: true, edit_senior_shifts: true, edit_senior_staff: true,
       view_trucks: false, manage_trucks: false,
       view_reports: true, rep_occupancy: true, rep_analytics: true, rep_shift: true, rep_trucks: true,
       view_barcode: true, bc_history: true, undo_barcode: true,
-      view_import: true
+      view_import: true, view_game: true
     }
   },
 
@@ -47,7 +44,8 @@ window.PULS = {
 
   isSeniorOrAbove() {
     const r = this.user && this.user.role;
-    return r === 'Старший' || r === 'Руководитель' || r === 'Создатель';
+    if (!r || r === 'Кладовщик') return false;
+    return r === 'Старший' || r === 'Руководитель' || r === 'Создатель' || this.hasPerm('view_reports') || this.hasPerm('edit_sched_shifts');
   },
 
   signature() {

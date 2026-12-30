@@ -3,13 +3,6 @@ let editingOrigBadge = null;
 
 const PERM_GROUPS = [
   {
-    id: 'plan',
-    title: '🗺️ План мезонина',
-    items: [
-      { key: 'view_plan', label: 'Просмотр карт этажей и копирование МХ' }
-    ]
-  },
-  {
     id: 'sched',
     title: '📋 Графики',
     items: [
@@ -55,10 +48,17 @@ const PERM_GROUPS = [
     items: [
       { key: 'view_import', label: 'Просмотр и загрузка файлов выгрузки (Excel / CSV)' }
     ]
+  },
+  {
+    id: 'game',
+    title: '🎮 Складской перерыв',
+    items: [
+      { key: 'view_game', label: 'Доступ к играм и таблице рекордов на перерыве' }
+    ]
   }
 ];
 
-const permGroupOpenState = { plan: false, sched: true, trucks: false, reports: false, barcode: false, import: false };
+const permGroupOpenState = { sched: true, trucks: false, reports: false, barcode: false, import: false, game: true };
 
 function renderAdminModule() {
   const root = document.getElementById('view-roles');
@@ -84,9 +84,12 @@ function renderAdminModule() {
         <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px; margin-bottom:12px;">
           <div>
             <div style="font-size:16px; font-weight:700; color:#fff;">🔐 Настройка возможностей для каждой роли</div>
-            <div style="font-size:12px; color:#8b93a7; margin-top:2px;">У роли <b>Создатель</b> всегда полный доступ.</div>
+            <div style="font-size:12px; color:#8b93a7; margin-top:2px;">У роли <b>Создатель</b> всегда полный доступ. Можно создавать свои роли.</div>
           </div>
-          <button class="btn-add" id="btn-save-perms" onclick="saveAdminPermissions()">💾 Сохранить права</button>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button class="btn-refresh" style="border-color:#4ecdc4; color:#4ecdc4; font-weight:700;" onclick="createCustomRole()">➕ Новая роль</button>
+            <button class="btn-add" id="btn-save-perms" onclick="saveAdminPermissions()">💾 Сохранить права</button>
+          </div>
         </div>
         <div id="perms-matrix-box"></div>
       </div>
@@ -119,7 +122,10 @@ function renderAdminModule() {
         <div id="sys-hint-kick" class="banner" style="display:none; background:#12151c; border:1px solid #2c3242; color:#8b93a7; margin-bottom:12px;">
           Мгновенно завершает сеансы у всех сотрудников на всех устройствах (кроме вас). Вход остаётся открытым.
         </div>
-        <button class="btn-danger" id="btn-kick-all" style="font-weight:700;" onclick="kickAllUsersRealtime()">🚫 Выкинуть всех из аккаунтов</button>
+        <div style="display:flex; gap:10px; flex-wrap:wrap;">
+          <button class="btn-danger" id="btn-kick-all" style="font-weight:700;" onclick="kickAllUsersRealtime()">🚫 Выкинуть всех из аккаунтов</button>
+          <button class="btn-refresh" style="border-color:#ffd966; color:#ffd966; font-weight:700;" onclick="resetAllGameScores()">🏆 Сбросить рекорды игр</button>
+        </div>
       </div>
     </div>
 
@@ -194,9 +200,24 @@ function renderAdminUsersList() {
   }).join('');
 }
 
+function getAllDefinedRoles() {
+  const base = ['Кладовщик', 'Старший', 'Руководитель'];
+  const cfgRoles = (PULS.appConfig && PULS.appConfig.roles) ? Object.keys(PULS.appConfig.roles) : [];
+  const merged = base.slice();
+  cfgRoles.forEach(r => {
+    if (r && r !== 'Создатель' && !merged.includes(r)) merged.push(r);
+  });
+  return merged;
+}
+
 function openAdminUserModal(badge) {
   editingOrigBadge = badge || null;
   const found = badge ? adminUsersCache.find(u => u.badge === badge) : null;
+  const roleSel = document.getElementById('au-role');
+  if (roleSel) {
+    const roles = getAllDefinedRoles().concat(['Создатель']);
+    roleSel.innerHTML = roles.map(r => `<option value="${PULS.esc(r)}">${PULS.esc(r)}</option>`).join('');
+  }
   document.getElementById('au-modal-title').textContent = found ? '✏️ Редактировать доступ' : '➕ Выдать доступ';
   document.getElementById('au-badge').value = found ? found.badge : '';
   document.getElementById('au-pin').value   = found ? found.pin : '';
@@ -235,14 +256,25 @@ function renderPermsMatrix() {
   if (!PULS.appConfig) PULS.appConfig = { maintenanceMode: false, maintenanceMsg: '', roles: JSON.parse(JSON.stringify(PULS.DEFAULT_PERMS)) };
   if (!PULS.appConfig.roles) PULS.appConfig.roles = JSON.parse(JSON.stringify(PULS.DEFAULT_PERMS));
 
-  const rolesList = ['Кладовщик', 'Старший', 'Руководитель'];
+  const baseRoles = ['Кладовщик', 'Старший', 'Руководитель'];
+  const rolesList = getAllDefinedRoles();
+  rolesList.forEach(r => {
+    if (!PULS.appConfig.roles[r]) PULS.appConfig.roles[r] = JSON.parse(JSON.stringify(PULS.DEFAULT_PERMS['Кладовщик']));
+  });
+
   let html = '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Модуль / Действие</th>' +
-    rolesList.map(r => `<th style="text-align:center;">${r}</th>`).join('') + '</tr></thead><tbody>';
+    rolesList.map(r => {
+      const isCustom = !baseRoles.includes(r);
+      const delBtn = isCustom
+        ? ` <button type="button" title="Удалить роль" onclick="deleteCustomRole('${PULS.esc(r)}')" style="background:none;border:none;color:#ff7875;font-weight:800;cursor:pointer;padding:0 3px;">✕</button>`
+        : '';
+      return `<th style="text-align:center;">${PULS.esc(r)}${delBtn}</th>`;
+    }).join('') + '</tr></thead><tbody>';
 
   PERM_GROUPS.forEach(grp => {
     const isOpen = Boolean(permGroupOpenState[grp.id]);
     html += `<tr onclick="permGroupOpenState['${grp.id}']=!permGroupOpenState['${grp.id}']; renderPermsMatrix();" style="cursor:pointer;">
-      <td colspan="4" style="background:#151a28; color:#e8eaf0; font-weight:800;">
+      <td colspan="${rolesList.length + 1}" style="background:#151a28; color:#e8eaf0; font-weight:800;">
         <span style="color:#7c5cff;">${isOpen ? '▼' : '▶'}</span> ${PULS.esc(grp.title)} <span style="font-size:11px; color:#8b93a7;">(${grp.items.length})</span>
       </td></tr>`;
     if (isOpen) {
@@ -257,6 +289,27 @@ function renderPermsMatrix() {
     }
   });
   box.innerHTML = html + '</tbody></table></div>';
+}
+
+function createCustomRole() {
+  const name = prompt('Введите название новой роли (например: Бригадир или Оператор ТСД):');
+  if (!name) return;
+  const clean = name.trim();
+  if (!clean || clean === 'Создатель') return;
+  if (!PULS.appConfig) PULS.appConfig = { maintenanceMode: false, maintenanceMsg: '', roles: JSON.parse(JSON.stringify(PULS.DEFAULT_PERMS)) };
+  if (!PULS.appConfig.roles) PULS.appConfig.roles = JSON.parse(JSON.stringify(PULS.DEFAULT_PERMS));
+  if (PULS.appConfig.roles[clean]) { alert('Такая роль уже существует'); return; }
+
+  PULS.appConfig.roles[clean] = JSON.parse(JSON.stringify(PULS.DEFAULT_PERMS['Кладовщик']));
+  renderPermsMatrix();
+}
+
+function deleteCustomRole(roleName) {
+  if (!confirm(`Удалить роль «${roleName}» из матрицы прав? Не забудьте нажать «💾 Сохранить права».`)) return;
+  if (PULS.appConfig && PULS.appConfig.roles) {
+    delete PULS.appConfig.roles[roleName];
+    renderPermsMatrix();
+  }
 }
 
 async function saveAdminPermissions() {
@@ -299,4 +352,11 @@ async function kickAllUsersRealtime() {
     }
   }
   alert('✅ Все сотрудники мгновенно вышли из аккаунтов!');
+}
+
+async function resetAllGameScores() {
+  if (!confirm('Очистить все рекорды в «🎮 Складской перерыв» по всем 9 играм?')) return;
+  const emptyScores = { memory: [], catcher: [], g2048: [], sapper: [], blackjack: [], dice: [], simon: [], battleship: [], gomoku: [] };
+  await sb.from('app_settings').upsert({ key: 'GAME_SCORES_JSON', value: emptyScores, updated_at: new Date().toISOString() }, { onConflict: 'key' });
+  alert('✅ Таблица рекордов игр очищена!');
 }

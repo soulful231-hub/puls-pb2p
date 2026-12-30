@@ -42,6 +42,7 @@
     <div class="nav-item" id="nav-reports" onclick="showView('reports')">📊 Отчёты</div>
     <div class="nav-item" id="nav-barcode" onclick="showView('barcode')">🏷 Инфо по баркоду</div>
     <div class="nav-item" id="nav-import" onclick="showView('import')">📥 Загрузить выгрузку</div>
+    <div class="nav-item" id="nav-game" onclick="showView('game')">🎮 Складской перерыв</div>
     <div class="nav-item" id="nav-roles" style="display:none" onclick="showView('roles')">⚙️ Управление приложением</div>
   </div>
 
@@ -83,6 +84,7 @@
   <div id="view-reports" style="display:none"><div class="empty">Модуль «Отчёты» готов к подключению</div></div>
   <div id="view-barcode" style="display:none"><div class="empty">Модуль «Инфо по баркоду» готов к подключению</div></div>
   <div id="view-import" style="display:none"><div class="empty">Модуль «Загрузить выгрузку» готов к подключению</div></div>
+  <div id="view-game" style="display:none"></div>
   <div id="view-roles" style="display:none"><div class="empty">Модуль «Управление приложением» готов к подключению</div></div>
 
   <!-- Окно смены личного PIN-кода -->
@@ -124,5 +126,6 @@
   <script src="https://unpkg.com"></script>
   <script src="js/reports.js"></script>
   <script src="js/barcodes.js"></script>
+  <script src="js/game.js"></script>
 </body>
 </html>

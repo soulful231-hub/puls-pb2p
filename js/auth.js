@@ -36,7 +36,7 @@ function showView(name) {
   closeProfileMenu();
   closeDrawer();
 
-  ['welcome','my','plan','sched','trucks','reports','barcode','import','roles'].forEach(v => {
+  ['welcome','my','sched','trucks','reports','barcode','import','game','roles'].forEach(v => {
     const el = document.getElementById('view-' + v);
     if (el) el.style.display = v === name ? '' : 'none';
     const nav = document.getElementById('nav-' + v);
@@ -44,9 +44,9 @@ function showView(name) {
   });
 
   const titles = {
-    welcome: 'ПУЛЬС · ПБ2П', my: 'Мой профиль', plan: 'План мезонина',
+    welcome: 'ПУЛЬС · ПБ2П', my: 'Мой профиль',
     sched: 'Графики сотрудников', trucks: 'Приёмка ТС', reports: 'Отчёты ПБ2П',
-    barcode: 'Инфо по баркоду', import: 'Загрузить выгрузку', roles: 'Управление приложением'
+    barcode: 'Инфо по баркоду', import: 'Загрузить выгрузку', game: 'Складской перерыв', roles: 'Управление приложением'
   };
   document.getElementById('page-title').textContent = titles[name] || 'ПУЛЬС';
 
@@ -57,7 +57,7 @@ function showView(name) {
   if (name === 'reports' && typeof renderReportsModule === 'function') renderReportsModule();
   if (name === 'barcode' && typeof renderBarcodeModule === 'function') renderBarcodeModule();
   if (name === 'import' && typeof renderImportModule === 'function') renderImportModule();
-  if (name === 'plan' && typeof renderPlanModule === 'function') renderPlanModule();
+  if (name === 'game' && typeof renderGameModule === 'function') renderGameModule();
 }
 
 async function fetchAppConfig() {

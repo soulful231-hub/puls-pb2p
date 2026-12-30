@@ -6,11 +6,11 @@ let schedCtxTarget = null;
 let schedAddSlotRowId = null;
 
 const SHIFT_META = {
-  'Д': { label: 'День (Д)',       bg: '#4a3d14', fg: '#ffd966', bd: '#6e5a1d' },
-  'Н': { label: 'Ночь (Н)',       bg: '#1c334d', fg: '#9fc5e8', bd: '#2a4d73' },
-  'В': { label: 'Выходной (В)',   bg: '#1f3827', fg: '#9cd6ae', bd: '#2e543a' },
-  'Б': { label: 'Больничный (Б)', bg: '#472525', fg: '#f4b8b8', bd: '#6b3636' },
-  'П': { label: 'Пропуск (П)',    bg: '#4f1d1d', fg: '#ff9b9b', bd: '#782b2b' }
+  'Д': { label: 'День (Д)',       bg: 'rgba(255, 224, 130, 0.78)', fg: '#3d2c00', bd: 'rgba(217, 173, 43, 0.55)' },
+  'Н': { label: 'Ночь (Н)',       bg: 'rgba(179, 212, 245, 0.78)', fg: '#0f2942', bd: 'rgba(105, 159, 214, 0.55)' },
+  'В': { label: 'Выходной (В)',   bg: 'rgba(186, 227, 198, 0.78)', fg: '#133820', bd: 'rgba(110, 179, 131, 0.55)' },
+  'Б': { label: 'Больничный (Б)', bg: 'rgba(244, 194, 194, 0.78)', fg: '#4a1414', bd: 'rgba(209, 125, 125, 0.55)' },
+  'П': { label: 'Пропуск (П)',    bg: 'rgba(237, 166, 166, 0.82)', fg: '#4f0e0e', bd: 'rgba(196, 98, 98, 0.6)' }
 };
 
 function renderSchedulesModule() {
@@ -35,11 +35,11 @@ function renderSchedulesModule() {
     <!-- Контекстное меню смен (ПКМ) -->
     <div id="sched-ctx-menu" class="profile-menu" style="position:fixed; min-width:210px; z-index:260;">
       <div style="padding:6px 10px; font-size:11px; color:#8b93a7; text-transform:uppercase;">Выставить смену</div>
-      <div class="nav-item" style="padding:8px 10px;" onclick="applyShiftChoice('Д')"><span style="display:inline-block;width:14px;height:14px;border-radius:4px;background:#4a3d14;border:1px solid #ffd966;"></span> День (Д)</div>
-      <div class="nav-item" style="padding:8px 10px;" onclick="applyShiftChoice('Н')"><span style="display:inline-block;width:14px;height:14px;border-radius:4px;background:#1c334d;border:1px solid #9fc5e8;"></span> Ночь (Н)</div>
-      <div class="nav-item" style="padding:8px 10px;" onclick="applyShiftChoice('В')"><span style="display:inline-block;width:14px;height:14px;border-radius:4px;background:#1f3827;border:1px solid #9cd6ae;"></span> Выходной (В)</div>
-      <div class="nav-item" style="padding:8px 10px;" onclick="applyShiftChoice('Б')"><span style="display:inline-block;width:14px;height:14px;border-radius:4px;background:#472525;border:1px solid #f4b8b8;"></span> Больничный (Б)</div>
-      <div class="nav-item" style="padding:8px 10px;" onclick="applyShiftChoice('П')"><span style="display:inline-block;width:14px;height:14px;border-radius:4px;background:#4f1d1d;border:1px solid #ff9b9b;"></span> Пропуск (П)</div>
+      <div class="nav-item" style="padding:8px 10px;" onclick="applyShiftChoice('Д')"><span style="display:inline-block;width:14px;height:14px;border-radius:4px;background:#ffe082;border:1px solid #d9ad2b;"></span> День (Д)</div>
+      <div class="nav-item" style="padding:8px 10px;" onclick="applyShiftChoice('Н')"><span style="display:inline-block;width:14px;height:14px;border-radius:4px;background:#b3d4f5;border:1px solid #699fd6;"></span> Ночь (Н)</div>
+      <div class="nav-item" style="padding:8px 10px;" onclick="applyShiftChoice('В')"><span style="display:inline-block;width:14px;height:14px;border-radius:4px;background:#bae3c6;border:1px solid #6eb383;"></span> Выходной (В)</div>
+      <div class="nav-item" style="padding:8px 10px;" onclick="applyShiftChoice('Б')"><span style="display:inline-block;width:14px;height:14px;border-radius:4px;background:#f4c2c2;border:1px solid #d17d7d;"></span> Больничный (Б)</div>
+      <div class="nav-item" style="padding:8px 10px;" onclick="applyShiftChoice('П')"><span style="display:inline-block;width:14px;height:14px;border-radius:4px;background:#eda6a6;border:1px solid #c46262;"></span> Пропуск (П)</div>
       <div style="height:1px;background:#2c3242;margin:4px 0;"></div>
       <div class="nav-item" style="padding:8px 10px;color:#ff9b9b;" onclick="applyShiftChoice('')">✕ Очистить ячейку</div>
     </div>
@@ -130,10 +130,11 @@ function paintActiveSchedule() {
   const canEditStaff  = sheet.is_senior ? PULS.hasPerm('edit_senior_staff')  : PULS.hasPerm('edit_sched_staff');
   const todayDay = new Date().getDate();
 
+  const thStyle = 'background:rgba(226, 233, 246, 0.9); color:#1e293b; border-bottom:1px solid rgba(148, 163, 184, 0.55); border-right:1px solid rgba(148, 163, 184, 0.35);';
   let dayHeaders = '';
   for (let d = 1; d <= (sheet.days_count || 31); d++) {
     const isToday = schedHighlightToday && d === todayDay;
-    dayHeaders += `<th style="text-align:center; min-width:32px; ${isToday ? 'background:#2c2459;color:#fff;box-shadow:inset 0 0 0 2px #7c5cff;' : ''}">${d}</th>`;
+    dayHeaders += `<th style="text-align:center; min-width:32px; ${isToday ? 'background:rgba(124,92,255,0.28);color:#1e1b4b;box-shadow:inset 0 0 0 2px #7c5cff;' : thStyle}">${d}</th>`;
   }
 
   let empCounter = 0;
@@ -144,20 +145,25 @@ function paintActiveSchedule() {
     const rawName = String(r.emp_name || '').trim();
     const rawBadge = String(r.emp_badge || '').trim();
     const rawPhone = String(r.phone || '').trim().toUpperCase();
-    const hasAnyShift = Object.values(r.days || {}).some(v => String(v || '').trim() !== '');
-    const isDivider = rawBadge === 'DIVIDER' || (!rawBadge && /^смена\b/i.test(rawName)) || (!rawBadge && !rawName && !hasAnyShift);
 
-    if (isDivider) {
+    // 1. Закрывающая полоса без номера смены (строка 17 и конечные полосы)
+    if (rawBadge === 'CLOSING') {
+      return `<tr>
+        <td colspan="5" style="background:rgba(203, 215, 238, 0.8); height:24px; border-top:1px solid rgba(100, 116, 139, 0.45); border-bottom:1px solid rgba(100, 116, 139, 0.45); padding:0;"></td>
+        <td colspan="${daysTotal}" style="background:rgba(218, 226, 242, 0.62); height:24px; border-top:1px solid rgba(100, 116, 139, 0.35); border-bottom:1px solid rgba(100, 116, 139, 0.35); padding:0;"></td>
+      </tr>`;
+    }
+
+    // 2. Разделители смен («Смена №1», «Смена №2» и т.д.) от № до Телефона включительно
+    const isShiftDivider = rawBadge === 'DIVIDER' || (!rawBadge && /^смена\b/i.test(rawName));
+    if (isShiftDivider) {
       dividerCounter++;
       const divLabel = rawName || `Смена №${dividerCounter}`;
-      const delDivBtn = canEditStaff
-        ? `<button class="btn-danger" style="padding:1px 6px;font-size:10px;margin-left:10px;" title="Удалить разделитель" onclick="deleteSchedDivider('${r.id}')">✕</button>`
-        : '';
-      return `<tr style="background:#131722;">
-        <td colspan="5" style="background:linear-gradient(90deg, #262e45 0%, #1b2234 100%); color:#c9d6ff; font-weight:800; font-size:12px; letter-spacing:0.6px; text-transform:uppercase; border-top:1px solid #3a4666; border-bottom:1px solid #3a4666; padding:6px 12px;">
-          ${PULS.esc(divLabel)}${delDivBtn}
+      return `<tr>
+        <td colspan="5" style="background:rgba(203, 215, 238, 0.88); color:#1e293b; font-weight:800; font-size:12px; letter-spacing:0.6px; text-transform:uppercase; border-top:1px solid rgba(100, 116, 139, 0.45); border-bottom:1px solid rgba(100, 116, 139, 0.45); padding:6px 12px;">
+          ${PULS.esc(divLabel)}
         </td>
-        <td colspan="${daysTotal}" style="background:#131722; border-top:1px solid #262e42; border-bottom:1px solid #262e42; padding:0;"></td>
+        <td colspan="${daysTotal}" style="background:rgba(218, 226, 242, 0.68); border-top:1px solid rgba(100, 116, 139, 0.35); border-bottom:1px solid rgba(100, 116, 139, 0.35); padding:0;"></td>
       </tr>`;
     }
 
@@ -166,60 +172,68 @@ function paintActiveSchedule() {
     const matchQ = !q || `${rawName} ${r.operation} ${isSeniorUser ? rawBadge : ''}`.toLowerCase().includes(q);
     if (!matchQ && rawName) return '';
 
-    // Убираем лишнюю букву смены из колонки «Телефон» в «Графике старших» без сдвига дней
     const hasGarbagePhone = Boolean(sheet.is_senior && SHIFT_META[rawPhone]);
     const cleanPhone = hasGarbagePhone ? '' : (r.phone || '');
     const daysObj = r.days || {};
 
     const showId = (isSeniorUser || isMe) ? (rawBadge || '—') : (rawBadge ? '••••••' : '—');
     const showPhone = (isSeniorUser || isMe) ? cleanPhone : (cleanPhone ? '••••••' : '');
+    const cellBorder = 'border-bottom:1px solid rgba(148, 163, 184, 0.38); border-right:1px solid rgba(148, 163, 184, 0.28);';
 
     let fioCell = '';
     if (!rawName && canEditStaff) {
-      fioCell = `<td style="text-align:center;cursor:pointer;background:#182420;" onclick="openSchedEmpModal('${r.id}')"><span style="color:#2ecc71;font-weight:800;font-size:18px;">+</span></td>`;
+      fioCell = `<td style="text-align:center;cursor:pointer;background:rgba(209, 250, 229, 0.65);${cellBorder}" onclick="openSchedEmpModal('${r.id}')"><span style="color:#059669;font-weight:900;font-size:18px;">+</span></td>`;
     } else {
       const delBtn = (rawName && canEditStaff)
-        ? `<button class="btn-danger" style="padding:2px 6px;font-size:11px;margin-left:6px;" title="Освободить место" onclick="clearSchedRow('${r.id}', '${PULS.esc(rawName)}')">🗑️</button>`
+        ? `<button class="btn-danger" style="padding:1px 6px;font-size:11px;margin-left:6px;background:rgba(220,38,38,0.14);color:#b91c1c;border-color:rgba(220,38,38,0.45);" title="Освободить место" onclick="clearSchedRow('${r.id}', '${PULS.esc(rawName)}')">🗑️</button>`
         : '';
-      fioCell = `<td style="font-weight:600;color:#fff;">${PULS.esc(rawName || '—')}${delBtn}</td>`;
+      fioCell = `<td style="font-weight:700;color:#0f172a;${cellBorder}">${PULS.esc(rawName || '—')}${delBtn}</td>`;
     }
 
     let cellsHtml = '';
     for (let d = 1; d <= daysTotal; d++) {
       const code = String(daysObj[d] || '').toUpperCase();
       const meta = SHIFT_META[code];
-      const bg = meta ? meta.bg : '#181e2c';
-      const fg = meta ? meta.fg : '#8b93a7';
+      const bg = meta ? meta.bg : 'rgba(255, 255, 255, 0.42)';
+      const fg = meta ? meta.fg : '#64748b';
       const bd = meta ? `box-shadow:inset 0 0 0 1px ${meta.bd};` : '';
       const isToday = schedHighlightToday && d === todayDay;
       const todayRing = isToday ? 'box-shadow:inset 0 0 0 2px #7c5cff;' : bd;
       const ctxAttr = (canEditShifts && rawName)
-        ? `oncontextmenu="openSchedCtx(event, '${r.id}', ${d}); return false;" style="background:${bg};color:${fg};text-align:center;font-weight:800;cursor:context-menu;${todayRing}"`
-        : `style="background:${bg};color:${fg};text-align:center;font-weight:800;${todayRing}"`;
+        ? `oncontextmenu="openSchedCtx(event, '${r.id}', ${d}); return false;" style="background:${bg};color:${fg};text-align:center;font-weight:800;cursor:context-menu;${cellBorder}${todayRing}"`
+        : `style="background:${bg};color:${fg};text-align:center;font-weight:800;${cellBorder}${todayRing}"`;
       cellsHtml += `<td ${ctxAttr}>${PULS.esc(code)}</td>`;
     }
 
-    return `<tr data-isme="${isMe ? '1' : '0'}" style="${isMe ? 'outline:2px solid #2ecc71;' : ''}">
-      <td class="num" style="color:#8b93a7;">${empCounter}</td>
-      <td style="font-family:Consolas,monospace;color:#8b93a7;">${PULS.esc(showId)}</td>
+    return `<tr data-isme="${isMe ? '1' : '0'}" style="background:rgba(255, 255, 255, 0.52);${isMe ? 'outline:2px solid #16a34a;' : ''}">
+      <td class="num" style="color:#475569;font-weight:600;${cellBorder}">${empCounter}</td>
+      <td style="font-family:Consolas,monospace;color:#334155;${cellBorder}">${PULS.esc(showId)}</td>
       ${fioCell}
-      <td style="color:#4ecdc4;">${PULS.esc(r.operation || '')}</td>
-      <td style="color:#8b93a7;">${PULS.esc(showPhone)}</td>
+      <td style="color:#0f766e;font-weight:600;${cellBorder}">${PULS.esc(r.operation || '')}</td>
+      <td style="color:#334155;${cellBorder}">${PULS.esc(showPhone)}</td>
       ${cellsHtml}
     </tr>`;
   }).join('');
 
   const addSlotBtn = canEditStaff
-    ? `<div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;">
+    ? `<div style="margin-top:10px;">
          <button class="btn-add" onclick="addEmptySchedSlot()">➕ Согласовать место (добавить строку)</button>
-         <button class="btn-refresh" style="border-color:#6fa8ff;color:#9fc5e8;" onclick="addSchedDivider()">➖ Добавить разделитель смены</button>
        </div>`
     : '';
 
   wrap.innerHTML = `
-    <div class="tbl-wrap">
-      <table class="tbl">
-        <thead><tr><th>№</th><th>ID</th><th>ФИО</th><th>Операция</th><th>Телефон</th>${dayHeaders}</tr></thead>
+    <div class="tbl-wrap" style="background:rgba(241, 245, 252, 0.82); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); border:1px solid rgba(255, 255, 255, 0.35); box-shadow:0 10px 28px rgba(0, 0, 0, 0.35);">
+      <table class="tbl" style="color:#0f172a;">
+        <thead>
+          <tr>
+            <th style="${thStyle}">№</th>
+            <th style="${thStyle}">ID</th>
+            <th style="${thStyle}">ФИО</th>
+            <th style="${thStyle}">Операция</th>
+            <th style="${thStyle}">Телефон</th>
+            ${dayHeaders}
+          </tr>
+        </thead>
         <tbody>${bodyHtml}</tbody>
       </table>
     </div>
@@ -308,27 +322,6 @@ async function addEmptySchedSlot() {
   if (!activeSchedId) return;
   const rows = schedRowsCache[activeSchedId] || [];
   await sb.from('schedule_rows').insert({ sheet_id: activeSchedId, row_order: rows.length + 1 });
-  selectSchedSheet(activeSchedId, true);
-}
-
-async function addSchedDivider() {
-  if (!activeSchedId) return;
-  const rows = schedRowsCache[activeSchedId] || [];
-  const nextNum = rows.filter(r => r.emp_badge === 'DIVIDER').length + 1;
-  const title = prompt('Название разделителя смены:', `Смена №${nextNum}`);
-  if (!title || !title.trim()) return;
-  await sb.from('schedule_rows').insert({
-    sheet_id: activeSchedId,
-    row_order: rows.length + 1,
-    emp_badge: 'DIVIDER',
-    emp_name: title.trim()
-  });
-  selectSchedSheet(activeSchedId, true);
-}
-
-async function deleteSchedDivider(rowId) {
-  if (!confirm('Удалить этот разделитель смены?')) return;
-  await sb.from('schedule_rows').delete().eq('id', rowId);
   selectSchedSheet(activeSchedId, true);
 }
 

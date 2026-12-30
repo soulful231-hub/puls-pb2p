@@ -70,19 +70,24 @@ function paintGameTopList() {
   }
 
   const medals = ['🥇', '🥈', '🥉', '4.', '5.'];
-  box.innerHTML = list.map((item, i) => `
-    <div class="log-row" style="margin-bottom:6px;padding:8px 12px;">
-      <div style="display:flex;align-items:center;gap:10px;">
-        <span style="font-size:16px;font-weight:800;min-width:26px;">${medals[i] || (i + 1) + '.'}</span>
-        <b style="color:#fff;">${PULS.esc(item.name)}</b>
-        <span style="font-size:11px;color:#8b93a7;">${PULS.esc(item.date || '')}</span>
+  box.innerHTML = list.map((item, i) => {
+    const lvlBadge = (activeGameTab === 'memory' && item.level)
+      ? `<span style="background:rgba(124,92,255,0.22);border:1px solid #7c5cff;color:#c9b8ff;padding:2px 8px;border-radius:6px;font-size:12px;font-weight:800;margin-right:8px;">Ур. ${item.level}</span>`
+      : '';
+    return `
+      <div class="log-row" style="margin-bottom:6px;padding:8px 12px;">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <span style="font-size:16px;font-weight:800;min-width:26px;">${medals[i] || (i + 1) + '.'}</span>
+          <b style="color:#fff;">${PULS.esc(item.name)}</b>
+          <span style="font-size:11px;color:#8b93a7;">${PULS.esc(item.date || '')}</span>
+        </div>
+        <div style="font-weight:800;color:#4ecdc4;font-size:15px;">${lvlBadge}${PULS.fmtInt(item.score)} ${unit}</div>
       </div>
-      <div style="font-weight:800;color:#4ecdc4;font-size:15px;">${PULS.fmtInt(item.score)} ${unit}</div>
-    </div>
-  `).join('');
+    `;
+  }).join('');
 }
 
-async function submitGameRecord(gameKey, score) {
+async function submitGameRecord(gameKey, score, level) {
   if (!PULS.user || !score || score <= 0) return;
   try {
     const { data } = await sb.from('app_settings').select('value').eq('key', 'GAME_SCORES_JSON').maybeSingle();
@@ -94,16 +99,19 @@ async function submitGameRecord(gameKey, score) {
       badge: PULS.user.badge,
       name: PULS.user.name,
       score: Math.round(score),
+      level: level || 1,
       date: PULS.fmtDateTime()
     };
 
     if (existingIdx !== -1) {
-      if (entry.score > arr[existingIdx].score) arr[existingIdx] = entry;
+      const old = arr[existingIdx];
+      const isBetter = (entry.level > (old.level || 1)) || (entry.level === (old.level || 1) && entry.score > old.score);
+      if (isBetter) arr[existingIdx] = entry;
     } else {
       arr.push(entry);
     }
 
-    arr.sort((a, b) => b.score - a.score);
+    arr.sort((a, b) => ((b.level || 1) - (a.level || 1)) || (b.score - a.score));
     all[gameKey] = arr.slice(0, 10);
     gameScoresCache = all;
     paintGameTopList();
@@ -111,8 +119,16 @@ async function submitGameRecord(gameKey, score) {
     await sb.from('app_settings').upsert({ key: 'GAME_SCORES_JSON', value: all }, { onConflict: 'key' });
   } catch (e) {}
 }
+/* ── ИГРА 1: 🃏 Найди пару (Разноуровневый Складской Мемори: +2 карточки за уровень) ── */
+const MEM_ICONS_POOL = [
+  '🚛', '📦', '🏷️', '📋', '⚡', '👑', '🗺️', '🏗️',
+  '🔦', '🧤', '🧯', '📡', '🛠️', '🎯', '🚀', '💎',
+  '🔋', '🧭', '📌', '⚙️', '📊', '🏆', '🛡️', '📦'
+];
 
-/* ── ИГРА 1: 🃏 Найди пару (Складской Мемори 4x4) ── */
+let memLevel = 1;
+let memTotalScore = 0;
+let memPairsTarget = 2;
 let memCards = [];
 let memFlipped = [];
 let memMatched = 0;
@@ -120,12 +136,25 @@ let memMoves = 0;
 let memLock = false;
 let memStartTs = 0;
 
-function initMemoryGame() {
+function initMemoryGame(keepProgress) {
   const wrap = document.getElementById('game-board-wrap');
   if (!wrap) return;
-  const icons = ['🚛', '📦', '🏷️', '📋', '⚡', '👑', '🗺️', '🏗️'];
-  const deck = icons.concat(icons).sort(() => Math.random() - 0.5);
-  memCards = deck.map((icon, idx) => ({ id: idx, icon, open: false, done: false }));
+
+  if (!keepProgress) {
+    memLevel = 1;
+    memTotalScore = 0;
+  }
+
+  // Уровень 1 = 4 карточки (2 пары), каждый следующий уровень +2 карточки (+1 пара)
+  memPairsTarget = Math.min(MEM_ICONS_POOL.length, memLevel + 1);
+  const totalCards = memPairsTarget * 2;
+  const cols = totalCards <= 6 ? 3 : (totalCards <= 16 ? 4 : (totalCards <= 24 ? 6 : 8));
+  const cardHeight = totalCards <= 12 ? 78 : (totalCards <= 24 ? 66 : 56);
+
+  const chosen = MEM_ICONS_POOL.slice().sort(() => Math.random() - 0.5).slice(0, memPairsTarget);
+  const deck = chosen.concat(chosen).sort(() => Math.random() - 0.5);
+
+  memCards = deck.map((icon, idx) => ({ id: idx, icon, open: false, done: false, h: cardHeight }));
   memFlipped = [];
   memMatched = 0;
   memMoves = 0;
@@ -133,16 +162,26 @@ function initMemoryGame() {
   memStartTs = Date.now();
 
   wrap.innerHTML = `
-    <div style="max-width:440px;margin:0 auto;">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
-        <div style="font-size:14px;color:#c9d6ff;">Ходов: <b id="mem-moves" style="color:#fff;">0</b> · Найдено пар: <b id="mem-pairs" style="color:#2ecc71;">0 / 8</b></div>
-        <button class="btn-refresh" onclick="initMemoryGame()">🔄 Заново</button>
+    <div style="max-width:${cols * 96}px;margin:0 auto;">
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:14px;color:#c9d6ff;">
+          <span style="background:rgba(124,92,255,0.22);border:1px solid #7c5cff;color:#fff;padding:3px 10px;border-radius:8px;font-weight:800;">Уровень ${memLevel} (${totalCards} карт.)</span>
+          <span>Очки: <b id="mem-score" style="color:#ffd966;">${PULS.fmtInt(memTotalScore)}</b></span>
+          <span>Ходов: <b id="mem-moves" style="color:#fff;">0</b></span>
+          <span>Пары: <b id="mem-pairs" style="color:#2ecc71;">0 / ${memPairsTarget}</b></span>
+        </div>
+        <button class="btn-refresh" onclick="initMemoryGame(false)">🔄 С 1-го уровня</button>
       </div>
-      <div id="mem-grid" style="display:grid;grid-template-columns:repeat(4, 1fr);gap:10px;"></div>
+      <div id="mem-grid" style="display:grid;grid-template-columns:repeat(${cols}, 1fr);gap:8px;"></div>
       <div id="mem-status" style="margin-top:12px;"></div>
     </div>
   `;
   paintMemoryGrid();
+}
+
+function nextMemoryLevel() {
+  memLevel++;
+  initMemoryGame(true);
 }
 
 function paintMemoryGrid() {
@@ -152,10 +191,11 @@ function paintMemoryGrid() {
     const isUp = c.open || c.done;
     const bg = c.done ? 'rgba(46, 204, 113, 0.22)' : (c.open ? '#27314d' : '#121622');
     const bd = c.done ? '2px solid #2ecc71' : (c.open ? '2px solid #7c5cff' : '2px solid #2c354d');
+    const fz = c.h >= 70 ? 30 : 24;
     return `
       <div onclick="flipMemoryCard(${c.id})"
-           style="height:78px;border-radius:12px;background:${bg};border:${bd};display:flex;align-items:center;justify-content:center;font-size:32px;cursor:pointer;user-select:none;transition:transform .15s;">
-        ${isUp ? c.icon : '<span style="font-size:15px;font-weight:800;color:#6fa8ff;">WB</span>'}
+           style="height:${c.h}px;border-radius:12px;background:${bg};border:${bd};display:flex;align-items:center;justify-content:center;font-size:${fz}px;cursor:pointer;user-select:none;transition:transform .15s;">
+        ${isUp ? c.icon : '<span style="font-size:14px;font-weight:800;color:#6fa8ff;">WB</span>'}
       </div>
     `;
   }).join('');
@@ -182,17 +222,29 @@ function flipMemoryCard(id) {
       memFlipped = [];
       memMatched++;
       const prEl = document.getElementById('mem-pairs');
-      if (prEl) prEl.textContent = `${memMatched} / 8`;
+      if (prEl) prEl.textContent = `${memMatched} / ${memPairsTarget}`;
       paintMemoryGrid();
 
-      if (memMatched === 8) {
+      if (memMatched === memPairsTarget) {
         const sec = Math.max(1, Math.round((Date.now() - memStartTs) / 1000));
-        const finalScore = Math.max(100, 1200 - memMoves * 25 - sec * 3);
+        const baseReward = memPairsTarget * 150;
+        const penalty = Math.max(0, (memMoves - memPairsTarget) * 15) + sec * 2;
+        const levelGain = Math.max(50, baseReward - penalty);
+        memTotalScore += levelGain;
+
+        const scEl = document.getElementById('mem-score');
+        if (scEl) scEl.textContent = PULS.fmtInt(memTotalScore);
+
         const st = document.getElementById('mem-status');
         if (st) {
-          st.innerHTML = `<div class="banner ok">🎉 Все пары открыты за ${memMoves} ходов (${sec} сек)! Ваш результат: <b>${finalScore} очк.</b></div>`;
+          st.innerHTML = `
+            <div class="banner ok" style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+              <span>🎉 Уровень ${memLevel} пройден за ${memMoves} ход. (${sec} сек)! +<b>${levelGain}</b> очк. (Всего: <b>${PULS.fmtInt(memTotalScore)}</b>)</span>
+              <button class="btn-add" style="padding:8px 14px;" onclick="nextMemoryLevel()">➡️ Уровень ${memLevel + 1} (+2 карточки)</button>
+            </div>
+          `;
         }
-        submitGameRecord('memory', finalScore);
+        submitGameRecord('memory', memTotalScore, memLevel);
       }
     } else {
       memLock = true;
@@ -202,7 +254,7 @@ function flipMemoryCard(id) {
         memFlipped = [];
         memLock = false;
         paintMemoryGrid();
-      }, 650);
+      }, 600);
     }
   }
 }

@@ -1,7 +1,7 @@
 window.PULS_CFG = {
   SUPABASE_URL: 'https://' + 'skepgstfombhjgraqitr' + '.supabase.co',
   SUPABASE_KEY: 'sb_publishable_Rrb6N9zpM96k4-ThFz0bCQ_tj6IvITk',
-  PROXY_URL: 'https://script.' + 'google.com' + 'AKfycbxHRVq2F1-wzkjbp9WT4iB5Nf8RbtC1HQQw7lN9epnI3vaX8tLuN7Lgx6j_Xv-7TgTObw' + '/exec'
+  PROXY_URL: 'https://script.' + 'google.com' + '/macros/s/' + 'AKfycbxHRVq2F1-wzkjbp9WT4iB5Nf8RbtC1HQQw7lN9epnI3vaX8tLuN7Lgx6j_Xv-7TgTObw' + '/exec'
 };
 
 window.PULS = {

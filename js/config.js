@@ -86,11 +86,12 @@ window.PULS = {
 
 window.ensureSupabaseReady = function () {
   if (window.sb) return Promise.resolve(window.sb);
+  if (window._sbPromise) return window._sbPromise;
   const urls = [
-    'https://unpkg.com',
-    'https://jsdelivr.net'
+    'https://cdn.' + 'jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js',
+    'https://' + 'unpkg.com'
   ];
-  return new Promise((resolve, reject) => {
+  window._sbPromise = new Promise((resolve, reject) => {
     let idx = 0;
     const tryLoad = () => {
       if (idx >= urls.length) {
@@ -108,4 +109,5 @@ window.ensureSupabaseReady = function () {
     };
     tryLoad();
   });
+  return window._sbPromise;
 };

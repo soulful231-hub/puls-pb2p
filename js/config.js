@@ -1,6 +1,7 @@
 window.PULS_CFG = {
   SUPABASE_URL: 'https://' + 'skepgstfombhjgraqitr' + '.supabase.co',
-  SUPABASE_KEY: 'sb_publishable_Rrb6N9zpM96k4-ThFz0bCQ_tj6IvITk'
+  SUPABASE_KEY: 'sb_publishable_Rrb6N9zpM96k4-ThFz0bCQ_tj6IvITk',
+  PROXY_URL: 'https://script.' + 'google.com'
 };
 
 window.PULS = {
@@ -145,6 +146,40 @@ window.PULS = {
       return this;
     }
 
+    parseResult(ok, statusText, text) {
+      let json = null;
+      try { json = text ? JSON.parse(text) : null; } catch (e) {}
+      if (!ok) {
+        return { data: null, error: { message: (json && json.message) || statusText || 'Ошибка запроса' } };
+      }
+      if (this.singleMode === 'single') {
+        const item = Array.isArray(json) ? json[0] : json;
+        return { data: item || null, error: item ? null : { message: 'Запись не найдена' } };
+      }
+      if (this.singleMode === 'maybe') {
+        const item = Array.isArray(json) ? (json[0] || null) : json;
+        return { data: item, error: null };
+      }
+      return { data: json, error: null };
+    }
+
+    async execViaProxy(relPath, preferStr) {
+      const res = await fetch(window.PULS_CFG.PROXY_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+        body: JSON.stringify({
+          method: this.method,
+          path: relPath,
+          prefer: preferStr,
+          body: (this.bodyData !== null && this.method !== 'GET') ? this.bodyData : null
+        })
+      });
+      const raw = await res.text();
+      const wrapped = raw ? JSON.parse(raw) : { status: 500, text: '' };
+      const ok = wrapped.status >= 200 && wrapped.status < 300;
+      return this.parseResult(ok, 'HTTP ' + wrapped.status, wrapped.text);
+    }
+
     async exec() {
       const params = [];
       if (this.method === 'GET' || this.wantReturn) {
@@ -155,38 +190,49 @@ window.PULS = {
       if (this.limitNum) params.push('limit=' + this.limitNum);
       if (this.onConflictCol) params.push('on_conflict=' + encodeURIComponent(this.onConflictCol));
 
-      const url = BASE + this.table + (params.length ? '?' + params.join('&') : '');
+      const relPath = this.table + (params.length ? '?' + params.join('&') : '');
       const prefers = [];
       if (this.onConflictCol) {
         prefers.push(this.ignoreDup ? 'resolution=ignore-duplicates' : 'resolution=merge-duplicates');
       }
       if (this.wantReturn || this.singleMode) prefers.push('return=representation');
+      const preferStr = prefers.join(',');
+
+      if (window._pulsUseProxy && window.PULS_CFG.PROXY_URL) {
+        try {
+          return await this.execViaProxy(relPath, preferStr);
+        } catch (e) {
+          return { data: null, error: { message: e.message || 'Ошибка прокси' } };
+        }
+      }
 
       const opts = {
         method: this.method,
-        headers: makeHeaders(prefers.join(','))
+        headers: makeHeaders(preferStr)
       };
       if (this.bodyData !== null && this.method !== 'GET') {
         opts.body = JSON.stringify(this.bodyData);
       }
 
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), 2500) : null;
+      if (ctrl) opts.signal = ctrl.signal;
+
       try {
-        const res = await fetch(url, opts);
+        const res = await fetch(BASE + relPath, opts);
+        if (timer) clearTimeout(timer);
         const text = await res.text();
-        const json = text ? JSON.parse(text) : null;
-        if (!res.ok) {
-          return { data: null, error: { message: (json && json.message) || res.statusText || 'Ошибка запроса' } };
-        }
-        if (this.singleMode === 'single') {
-          const item = Array.isArray(json) ? json[0] : json;
-          return { data: item || null, error: item ? null : { message: 'Запись не найдена' } };
-        }
-        if (this.singleMode === 'maybe') {
-          const item = Array.isArray(json) ? (json[0] || null) : json;
-          return { data: item, error: null };
-        }
-        return { data: json, error: null };
+        return this.parseResult(res.ok, res.statusText, text);
       } catch (e) {
+        if (timer) clearTimeout(timer);
+        if (window.PULS_CFG.PROXY_URL) {
+          window._pulsUseProxy = true;
+          try {
+            return await this.execViaProxy(relPath, preferStr);
+          } catch (pe) {
+            return { data: null, error: { message: pe.message || 'Нет связи с сервером' } };
+          }
+        }
         return { data: null, error: { message: e.message || 'Нет связи с сервером' } };
       }
     }

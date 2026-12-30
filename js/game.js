@@ -1,12 +1,12 @@
-let activeGameTab = 'memory';
+let activeGameTab = null;
 let gameScoresCache = { memory: [], catcher: [], g2048: [] };
 let catcherTimer = null;
 let catcherKeysBound = false;
 
 const GAME_TITLES = {
-  memory:  { title: '🃏 Найди пару',    unit: 'очк.' },
-  catcher: { title: '🚚 Разгрузка ТС',  unit: 'пал.' },
-  g2048:   { title: '⚡ 2048 Паллеты',  unit: 'очк.' }
+  memory:  { title: '🃏 Найди пару',    unit: 'очк.', img: 'game-memory.jpg',  desc: 'Открывайте парные карточки на скорость и проходите уровни' },
+  catcher: { title: '🚚 Разгрузка ТС',  unit: 'пал.', img: 'game-catcher.jpg', desc: 'Ловите паллеты с конвейера и уворачивайтесь от потерь' },
+  g2048:   { title: '⚡ 2048 Паллеты',  unit: 'очк.', img: 'game-2048.jpg',    desc: 'Объединяйте одинаковые паллеты и соберите 2048' }
 };
 
 function renderGameModule() {
@@ -14,17 +14,45 @@ function renderGameModule() {
   if (!root) return;
   stopCatcherLoop();
 
+  if (!activeGameTab) {
+    const cardsHtml = Object.keys(GAME_TITLES).map(key => {
+      const g = GAME_TITLES[key];
+      return `
+        <div onclick="switchGameTab('${key}')"
+             onmouseenter="this.style.transform='translateY(-6px) scale(1.02)';this.style.borderColor='#00d2ff';this.style.boxShadow='0 14px 32px rgba(0, 174, 255, 0.35)';"
+             onmouseleave="this.style.transform='';this.style.borderColor='#263554';this.style.boxShadow='0 8px 24px rgba(0, 0, 0, 0.55)';"
+             style="cursor:pointer;border-radius:16px;overflow:hidden;border:2px solid #263554;background:#080d1a;box-shadow:0 8px 24px rgba(0, 0, 0, 0.55);transition:all 0.22s ease;display:flex;flex-direction:column;">
+          <div style="aspect-ratio:3/4;width:100%;overflow:hidden;background:#050914;">
+            <img src="${g.img}" alt="${PULS.esc(g.title)}" style="width:100%;height:100%;object-fit:cover;display:block;">
+          </div>
+          <div style="padding:12px 14px;background:linear-gradient(180deg, #0e1629 0%, #090e1c 100%);border-top:1px solid #1e2d4a;text-align:center;">
+            <div style="font-size:12px;color:#8fa8d6;line-height:1.4;margin-bottom:8px;">${PULS.esc(g.desc)}</div>
+            <span style="display:inline-block;background:linear-gradient(90deg, #0077ff, #00c6ff);color:#050b18;font-weight:800;font-size:13px;padding:6px 18px;border-radius:99px;">▶ Играть</span>
+          </div>
+        </div>
+      `;
+    }).join('');
+
+    root.innerHTML = `
+      <div class="panel" style="max-width:860px;margin:0 auto;">
+        <div style="text-align:center;margin-bottom:18px;">
+          <div style="font-size:21px;font-weight:800;color:#fff;">🎮 Складской перерыв</div>
+          <div style="font-size:13px;color:#8b93a7;margin-top:4px;">Выберите игру на перерыве и побейте рекорды смены ПБ2П</div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit, minmax(220px, 1fr));gap:18px;">
+          ${cardsHtml}
+        </div>
+      </div>
+    `;
+    return;
+  }
+
   root.innerHTML = `
     <div class="panel" style="margin-bottom:14px;">
-      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
-        <div>
-          <div style="font-size:19px;font-weight:800;color:#fff;">🎮 Складской перерыв</div>
-          <div style="font-size:12px;color:#8b93a7;margin-top:2px;">Отдохните 5 минут на перерыве и побейте рекорды смены ПБ2П</div>
-        </div>
-        <div class="floor-tabs" style="margin-bottom:0;">
-          <button class="floor-tab ${activeGameTab === 'memory' ? 'active' : ''}" onclick="switchGameTab('memory')">🃏 Найди пару</button>
-          <button class="floor-tab ${activeGameTab === 'catcher' ? 'active' : ''}" onclick="switchGameTab('catcher')">🚚 Разгрузка ТС</button>
-          <button class="floor-tab ${activeGameTab === 'g2048' ? 'active' : ''}" onclick="switchGameTab('g2048')">⚡ 2048 Паллеты</button>
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:14px;">
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+          <button class="btn-refresh" style="border-color:#00b4ff;color:#9be2ff;font-weight:700;" onclick="switchGameTab(null)">← Выбрать другую игру</button>
+          <div style="font-size:18px;font-weight:800;color:#fff;">${PULS.esc(GAME_TITLES[activeGameTab].title)}</div>
         </div>
       </div>
 

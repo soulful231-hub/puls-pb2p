@@ -425,20 +425,52 @@ async function confirmApproveSchedSlot() {
     if (closingIdx !== -1) insertAt = closingIdx;
   }
 
-  // Сдвигаем row_order у строк после точки вставки
+  const targetSheetId = activeSchedId;
+  const shiftPayload = [];
   for (let i = insertAt; i < rows.length; i++) {
-    await sb.from('schedule_rows').update({ row_order: i + 2 }).eq('id', rows[i].id);
+    rows[i].row_order = i + 2;
+    shiftPayload.push({
+      id: rows[i].id,
+      sheet_id: targetSheetId,
+      row_order: i + 2
+    });
   }
-  await sb.from('schedule_rows').insert({
-    sheet_id: activeSchedId,
+
+  const tempRow = {
+    id: 'tmp_' + Date.now(),
+    sheet_id: targetSheetId,
     row_order: insertAt + 1,
     emp_badge: '',
-    emp_name: ''
-  });
+    emp_name: '',
+    operation: '',
+    phone: '',
+    days: {}
+  };
+  rows.splice(insertAt, 0, tempRow);
+  schedRowsCache[targetSheetId] = rows;
 
   if (btn) btn.disabled = false;
   closeApproveSlotModal();
-  selectSchedSheet(activeSchedId, true);
+  paintActiveSchedule();
+
+  const tasks = [
+    sb.from('schedule_rows').insert({
+      sheet_id: targetSheetId,
+      row_order: insertAt + 1,
+      emp_badge: '',
+      emp_name: ''
+    }).select().single()
+  ];
+  if (shiftPayload.length) {
+    tasks.push(sb.from('schedule_rows').upsert(shiftPayload, { onConflict: 'id' }));
+  }
+
+  const [insRes] = await Promise.all(tasks);
+  if (insRes && insRes.data) {
+    const idxTmp = (schedRowsCache[targetSheetId] || []).findIndex(r => r.id === tempRow.id);
+    if (idxTmp !== -1) schedRowsCache[targetSheetId][idxTmp] = insRes.data;
+    paintActiveSchedule();
+  }
 }
 
 function openNewSchedSheetModal() { document.getElementById('sched-sheet-modal').classList.add('show'); }

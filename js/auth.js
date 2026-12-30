@@ -102,7 +102,8 @@ async function submitLoginCode() {
   btn.textContent = 'Проверка…';
 
   try {
-    const cfg = await fetchAppConfig();
+    await window.ensureSupabaseReady();
+    const cfg = await fetchAppConfig().catch(() => ({}));
     const { data: emp, error } = await sb.from('employees').select('*').eq('pin', code).maybeSingle();
     btn.disabled = false;
     btn.textContent = 'Войти';

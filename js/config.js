@@ -82,30 +82,140 @@ window.PULS = {
   }
 };
 
-window.ensureSupabaseReady = function () {
-  if (window.sb) return Promise.resolve(window.sb);
-  if (window._sbPromise) return window._sbPromise;
-  const urls = [
-    'https://cdn.' + 'jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.js',
-    'https://' + 'unpkg.com'
-  ];
-  window._sbPromise = new Promise((resolve, reject) => {
-    let idx = 0;
-    const tryLoad = () => {
-      if (idx >= urls.length) {
-        reject(new Error('Не удалось загрузить Supabase SDK'));
-        return;
-      }
-      const s = document.createElement('script');
-      s.src = urls[idx++];
-      s.onload = () => {
-        window.sb = window.supabase.createClient(window.PULS_CFG.SUPABASE_URL, window.PULS_CFG.SUPABASE_KEY);
-        resolve(window.sb);
-      };
-      s.onerror = tryLoad;
-      document.head.appendChild(s);
+(function initDirectSupabaseClient() {
+  const BASE = window.PULS_CFG.SUPABASE_URL + '/rest/v1/';
+  const KEY = window.PULS_CFG.SUPABASE_KEY;
+
+  function makeHeaders(prefer) {
+    const h = {
+      apikey: KEY,
+      Authorization: 'Bearer ' + KEY,
+      'Content-Type': 'application/json'
     };
-    tryLoad();
-  });
-  return window._sbPromise;
-};
+    if (prefer) h.Prefer = prefer;
+    return h;
+  }
+
+  class DirectQuery {
+    constructor(table) {
+      this.table = table;
+      this.method = 'GET';
+      this.filters = [];
+      this.selectCols = '*';
+      this.orderCols = [];
+      this.limitNum = null;
+      this.bodyData = null;
+      this.onConflictCol = null;
+      this.ignoreDup = false;
+      this.singleMode = null;
+      this.wantReturn = false;
+    }
+
+    select(cols) {
+      if (this.method === 'GET') this.selectCols = cols || '*';
+      else this.wantReturn = true;
+      return this;
+    }
+    eq(col, val) { this.filters.push(`${encodeURIComponent(col)}=eq.${encodeURIComponent(val)}`); return this; }
+    neq(col, val) { this.filters.push(`${encodeURIComponent(col)}=neq.${encodeURIComponent(val)}`); return this; }
+    gte(col, val) { this.filters.push(`${encodeURIComponent(col)}=gte.${encodeURIComponent(val)}`); return this; }
+    or(expr) { this.filters.push(`or=(${expr})`); return this; }
+    in(col, arr) {
+      const list = (arr || []).map(v => `"${String(v).replace(/"/g, '\\"')}"`).join(',');
+      this.filters.push(`${encodeURIComponent(col)}=in.(${list})`);
+      return this;
+    }
+    order(col, opts) {
+      const dir = (opts && opts.ascending === false) ? 'desc' : 'asc';
+      this.orderCols.push(`${col}.${dir}`);
+      return this;
+    }
+    limit(n) { this.limitNum = n; return this; }
+    single() { this.singleMode = 'single'; return this; }
+    maybeSingle() { this.singleMode = 'maybe'; return this; }
+
+    insert(payload) { this.method = 'POST'; this.bodyData = payload; return this; }
+    update(payload) { this.method = 'PATCH'; this.bodyData = payload; return this; }
+    delete() { this.method = 'DELETE'; return this; }
+    upsert(payload, opts) {
+      this.method = 'POST';
+      this.bodyData = payload;
+      this.onConflictCol = opts && opts.onConflict ? opts.onConflict : null;
+      this.ignoreDup = Boolean(opts && opts.ignoreDuplicates);
+      return this;
+    }
+
+    async exec() {
+      const params = [];
+      if (this.method === 'GET' || this.wantReturn) {
+        params.push('select=' + encodeURIComponent(this.selectCols));
+      }
+      this.filters.forEach(f => params.push(f));
+      if (this.orderCols.length) params.push('order=' + this.orderCols.join(','));
+      if (this.limitNum) params.push('limit=' + this.limitNum);
+      if (this.onConflictCol) params.push('on_conflict=' + encodeURIComponent(this.onConflictCol));
+
+      const url = BASE + this.table + (params.length ? '?' + params.join('&') : '');
+      const prefers = [];
+      if (this.onConflictCol) {
+        prefers.push(this.ignoreDup ? 'resolution=ignore-duplicates' : 'resolution=merge-duplicates');
+      }
+      if (this.wantReturn || this.singleMode) prefers.push('return=representation');
+
+      const opts = {
+        method: this.method,
+        headers: makeHeaders(prefers.join(','))
+      };
+      if (this.bodyData !== null && this.method !== 'GET') {
+        opts.body = JSON.stringify(this.bodyData);
+      }
+
+      try {
+        const res = await fetch(url, opts);
+        const text = await res.text();
+        const json = text ? JSON.parse(text) : null;
+        if (!res.ok) {
+          return { data: null, error: { message: (json && json.message) || res.statusText || 'Ошибка запроса' } };
+        }
+        if (this.singleMode === 'single') {
+          const item = Array.isArray(json) ? json[0] : json;
+          return { data: item || null, error: item ? null : { message: 'Запись не найдена' } };
+        }
+        if (this.singleMode === 'maybe') {
+          const item = Array.isArray(json) ? (json[0] || null) : json;
+          return { data: item, error: null };
+        }
+        return { data: json, error: null };
+      } catch (e) {
+        return { data: null, error: { message: e.message || 'Нет связи с сервером' } };
+      }
+    }
+
+    then(resolve, reject) {
+      return this.exec().then(resolve, reject);
+    }
+  }
+
+  window.sb = {
+    from(table) { return new DirectQuery(table); },
+    channel() {
+      const listeners = [];
+      const ch = {
+        on(type, filter, cb) { listeners.push({ filter, cb }); return ch; },
+        subscribe() {
+          setInterval(() => {
+            listeners.forEach(l => {
+              try { l.cb({ new: {}, old: {} }); } catch (e) {}
+            });
+          }, 12000);
+          return ch;
+        }
+      };
+      return ch;
+    }
+  };
+
+  window.ensureSupabaseReady = function () {
+    return Promise.resolve(window.sb);
+  };
+})();

@@ -60,9 +60,30 @@ function showView(name) {
   if (name === 'game' && typeof renderGameModule === 'function') renderGameModule();
 }
 
+function checkAndApplyAppVersion(cfg) {
+  if (!cfg || !cfg.appVersion) return false;
+  const remoteVer = String(cfg.appVersion);
+  const localVer = localStorage.getItem('puls_app_ver');
+  if (!localVer) {
+    localStorage.setItem('puls_app_ver', remoteVer);
+    return false;
+  }
+  if (localVer !== remoteVer) {
+    localStorage.setItem('puls_app_ver', remoteVer);
+    const url = new URL(window.location.href);
+    url.searchParams.set('_v', remoteVer);
+    window.location.replace(url.toString());
+    return true;
+  }
+  return false;
+}
+
 async function fetchAppConfig() {
   const { data } = await sb.from('app_settings').select('value').eq('key', 'CONFIG_JSON').maybeSingle();
-  if (data && data.value) PULS.appConfig = data.value;
+  if (data && data.value) {
+    PULS.appConfig = data.value;
+    checkAndApplyAppVersion(PULS.appConfig);
+  }
   return PULS.appConfig || {};
 }
 
@@ -230,10 +251,15 @@ function initRealtimeSecurity() {
         forceLocalLogout('Выполнен выход со всех устройств. Войдите заново.');
       }
     })
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'app_settings' }, payload => {
-      const cfg = payload.new && payload.new.value;
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'app_settings' }, async payload => {
+      let cfg = payload.new && payload.new.value;
+      if (!cfg) {
+        cfg = await fetchAppConfig().catch(() => null);
+      } else {
+        PULS.appConfig = cfg;
+        if (checkAndApplyAppVersion(cfg)) return;
+      }
       if (!cfg) return;
-      PULS.appConfig = cfg;
       if (PULS.user && cfg.maintenanceMode && PULS.user.role !== 'Создатель') {
         forceLocalLogout('🛠️ ' + (cfg.maintenanceMsg || 'Ведётся настройка приложения.'), true);
       } else if (PULS.user) {

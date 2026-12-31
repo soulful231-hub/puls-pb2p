@@ -123,6 +123,7 @@ function renderAdminModule() {
           Мгновенно завершает сеансы у всех сотрудников на всех устройствах (кроме вас). Вход остаётся открытым.
         </div>
         <div style="display:flex; gap:10px; flex-wrap:wrap;">
+          <button class="btn-add" id="btn-release-upd" style="background:linear-gradient(90deg, #7c5cff, #4ecdc4); color:#0a0e1a; font-weight:800;" onclick="publishAppUpdate()">🚀 Выпустить обновление (сбросить кэш)</button>
           <button class="btn-danger" id="btn-kick-all" style="font-weight:700;" onclick="kickAllUsersRealtime()">🚫 Выкинуть всех из аккаунтов</button>
           <button class="btn-refresh" style="border-color:#ffd966; color:#ffd966; font-weight:700;" onclick="resetAllGameScores()">🏆 Сбросить рекорды игр</button>
         </div>
@@ -359,4 +360,21 @@ async function resetAllGameScores() {
   const emptyScores = { memory: [], catcher: [], g2048: [], sapper: [], blackjack: [], dice: [], simon: [], battleship: [], gomoku: [] };
   await sb.from('app_settings').upsert({ key: 'GAME_SCORES_JSON', value: emptyScores, updated_at: new Date().toISOString() }, { onConflict: 'key' });
   alert('✅ Таблица рекордов игр очищена!');
+}
+
+async function publishAppUpdate() {
+  if (!confirm('Выпустить обновление и автоматически перезагрузить страницу у всех сотрудников (без выхода из аккаунта)?')) return;
+  const btn = document.getElementById('btn-release-upd');
+  if (btn) { btn.disabled = true; btn.textContent = 'Выпуск обновления…'; }
+
+  if (!PULS.appConfig) PULS.appConfig = { roles: JSON.parse(JSON.stringify(PULS.DEFAULT_PERMS)) };
+  const newVer = String(Date.now());
+  PULS.appConfig.appVersion = newVer;
+
+  await sb.from('app_settings').upsert({ key: 'CONFIG_JSON', value: PULS.appConfig, updated_at: new Date().toISOString() });
+  localStorage.setItem('puls_app_ver', newVer);
+
+  const url = new URL(window.location.href);
+  url.searchParams.set('_v', newVer);
+  window.location.replace(url.toString());
 }

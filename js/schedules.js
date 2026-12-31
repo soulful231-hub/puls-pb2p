@@ -5,6 +5,7 @@ let activeSchedMonth = '';
 let schedHighlightToday = false;
 let schedCtxTarget = null;
 let schedAddSlotRowId = null;
+let schedDirtyCells = {}; // { "rowId:dayNum": { val: 'Д', ts: 1735680000000 } }
 
 const SHIFT_META = {
   'Д': { label: 'День (Д)',       bg: 'rgba(255, 224, 130, 0.62)', fg: '#2b1e00', bd: 'rgba(217, 173, 43, 0.55)' },
@@ -177,7 +178,7 @@ async function loadSchedulesAll(force) {
   }
 }
 
-async function selectSchedSheet(sheetId, force) {
+async function selectSchedSheet(sheetId, force, silent) {
   activeSchedId = sheetId;
   const sheet = schedSheetsCache.find(s => s.id === sheetId);
   if (sheet && getSheetMonthNorm(sheet) !== activeSchedMonth) {
@@ -187,12 +188,41 @@ async function selectSchedSheet(sheetId, force) {
   document.querySelectorAll('#sched-sheets-tabs .floor-tab').forEach(b => {
     b.classList.toggle('active', b.getAttribute('onclick').includes(`'${sheetId}'`));
   });
-  document.getElementById('sched-bar').style.display = 'flex';
+  const bar = document.getElementById('sched-bar');
+  if (bar) bar.style.display = 'flex';
 
   if (force || !schedRowsCache[sheetId]) {
-    document.getElementById('sched-table-wrap').innerHTML = '<div class="empty">Загрузка таблицы…</div>';
-    const { data: rows } = await sb.from('schedule_rows').select('*').eq('sheet_id', sheetId).order('row_order');
-    schedRowsCache[sheetId] = rows || [];
+    if (!silent && !schedRowsCache[sheetId]) {
+      document.getElementById('sched-table-wrap').innerHTML = '<div class="empty">Загрузка таблицы…</div>';
+    }
+    const { data: rows, error } = await sb.from('schedule_rows').select('*').eq('sheet_id', sheetId).order('row_order');
+    if (error || !rows) return; // при сбое сети не стираем уже открытую таблицу
+
+    // Сохраняем локальные изменения ячеек, сделанные менее 10 секунд назад, чтобы фоновый опрос не перетёр их
+    const now = Date.now();
+    rows.forEach(r => {
+      const days = Object.assign({}, r.days || {});
+      Object.keys(schedDirtyCells).forEach(k => {
+        const [rId, dStr] = k.split(':');
+        const entry = schedDirtyCells[k];
+        if (String(r.id) === rId) {
+          if (now - entry.ts < 10000) {
+            if (entry.val) days[dStr] = entry.val;
+            else delete days[dStr];
+          } else {
+            delete schedDirtyCells[k];
+          }
+        }
+      });
+      r.days = days;
+    });
+
+    const prevJson = JSON.stringify(schedRowsCache[sheetId] || []);
+    const nextJson = JSON.stringify(rows);
+    schedRowsCache[sheetId] = rows;
+
+    // Если это тихое фоновое обновление и данные в таблице не изменились — вообще не трогаем DOM
+    if (silent && prevJson === nextJson) return;
   }
   paintActiveSchedule();
 }
@@ -307,6 +337,9 @@ function paintActiveSchedule() {
        </div>`
     : '';
 
+  const prevScrollBox = wrap.querySelector('.tbl-wrap');
+  const prevScrollLeft = prevScrollBox ? prevScrollBox.scrollLeft : 0;
+
   wrap.innerHTML = `
     <div class="tbl-wrap" style="background:rgba(241, 245, 252, 0.42); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); border:1px solid rgba(255, 255, 255, 0.28); box-shadow:0 10px 28px rgba(0, 0, 0, 0.35);">
       <table class="tbl" style="color:#0f172a;">
@@ -325,6 +358,8 @@ function paintActiveSchedule() {
     </div>
     ${addSlotBtn}
   `;
+  const newScrollBox = wrap.querySelector('.tbl-wrap');
+  if (newScrollBox && prevScrollLeft) newScrollBox.scrollLeft = prevScrollLeft;
 }
 
 function toggleSchedToday() {
@@ -393,6 +428,7 @@ async function applyShiftChoice(letter) {
   if (letter) nextDays[schedCtxTarget.dayNum] = letter;
   else delete nextDays[schedCtxTarget.dayNum];
 
+  schedDirtyCells[`${row.id}:${schedCtxTarget.dayNum}`] = { val: letter || '', ts: Date.now() };
   row.days = nextDays;
   paintActiveSchedule();
   const patch = hasGarbagePhone ? { days: nextDays, phone: '' } : { days: nextDays };
@@ -702,12 +738,11 @@ async function deleteCurrentSchedSheet() {
 
 window.ensureSupabaseReady().then(() => {
   sb.channel('sched-watch')
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'schedule_sheets' }, () => {
-      if (PULS.user && document.getElementById('view-sched').style.display !== 'none') loadSchedulesAll(true);
-    })
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'schedule_rows' }, payload => {
-      const shId = (payload.new && payload.new.sheet_id) || (payload.old && payload.old.sheet_id);
-      if (shId && shId === activeSchedId && PULS.user) selectSchedSheet(activeSchedId, true);
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'schedule_rows' }, () => {
+      const viewEl = document.getElementById('view-sched');
+      if (activeSchedId && PULS.user && viewEl && viewEl.style.display !== 'none') {
+        selectSchedSheet(activeSchedId, true, true);
+      }
     })
     .subscribe();
 });

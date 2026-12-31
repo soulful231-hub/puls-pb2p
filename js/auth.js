@@ -245,14 +245,19 @@ function initRealtimeSecurity() {
 
 (async function bootAuth() {
   await window.ensureSupabaseReady();
-  await fetchAppConfig();
   initRealtimeSecurity();
+  const fallbackTimer = setTimeout(() => {
+    if (!PULS.user) showLoginScreen();
+  }, 4500);
+
   try {
+    await fetchAppConfig().catch(() => ({}));
     const raw = localStorage.getItem(USER_LS_KEY);
     if (raw) {
       const saved = JSON.parse(raw);
-      const { data: fresh } = await sb.from('employees').select('*').eq('badge', saved.badge).maybeSingle();
-      if (fresh && fresh.session_ver === saved.sessionVer) {
+      const { data: fresh, error } = await sb.from('employees').select('*').eq('badge', saved.badge).maybeSingle();
+      if (!error && fresh && fresh.session_ver === saved.sessionVer) {
+        clearTimeout(fallbackTimer);
         if (PULS.appConfig && PULS.appConfig.maintenanceMode && fresh.role !== 'Создатель') {
           forceLocalLogout('🛠️ ' + PULS.appConfig.maintenanceMsg, true);
           return;
@@ -261,7 +266,14 @@ function initRealtimeSecurity() {
         applyPermissionsUI(false);
         return;
       }
+      if (error && saved && saved.badge && saved.name) {
+        clearTimeout(fallbackTimer);
+        PULS.user = saved;
+        applyPermissionsUI(false);
+        return;
+      }
     }
   } catch (e) {}
+  clearTimeout(fallbackTimer);
   showLoginScreen();
 })();

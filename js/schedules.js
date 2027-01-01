@@ -257,24 +257,25 @@ function paintActiveSchedule() {
     const rawBadge = String(r.emp_badge || '').trim();
     const rawPhone = String(r.phone || '').trim().toUpperCase();
 
+    const leftColsSpan = sheet.is_senior ? 3 : 5;
     const endColTdStyle = 'background:rgba(203, 215, 238, 0.56); width:22px; min-width:22px; padding:0; border-left:1px solid rgba(100, 116, 139, 0.45); border-bottom:1px solid rgba(148, 163, 184, 0.38);';
 
     // 1. Закрывающая полоса без номера смены (строка 17 и конечные полосы)
     if (rawBadge === 'CLOSING') {
       return `<tr>
-        <td colspan="5" style="background:rgba(203, 215, 238, 0.52); height:24px; border-top:1px solid rgba(100, 116, 139, 0.42); border-bottom:1px solid rgba(100, 116, 139, 0.42); padding:0;"></td>
+        <td colspan="${leftColsSpan}" style="background:rgba(203, 215, 238, 0.52); height:24px; border-top:1px solid rgba(100, 116, 139, 0.42); border-bottom:1px solid rgba(100, 116, 139, 0.42); padding:0;"></td>
         <td colspan="${daysTotal}" style="background:rgba(218, 226, 242, 0.34); height:24px; border-top:1px solid rgba(100, 116, 139, 0.32); border-bottom:1px solid rgba(100, 116, 139, 0.32); padding:0;"></td>
         <td style="background:rgba(203, 215, 238, 0.56); height:24px; border-left:1px solid rgba(100, 116, 139, 0.45); border-top:1px solid rgba(100, 116, 139, 0.42); border-bottom:1px solid rgba(100, 116, 139, 0.42); padding:0;"></td>
       </tr>`;
     }
 
-    // 2. Разделители смен («Смена №1», «Смена №2» и т.д.) от № до Телефона включительно
+    // 2. Разделители смен («Смена №1», «Смена №2» и т.д.)
     const isShiftDivider = rawBadge === 'DIVIDER' || (!rawBadge && /^смена\b/i.test(rawName));
     if (isShiftDivider) {
       dividerCounter++;
       const divLabel = rawName || `Смена №${dividerCounter}`;
       return `<tr>
-        <td colspan="5" style="background:rgba(203, 215, 238, 0.58); color:#0f172a; font-weight:800; font-size:12px; letter-spacing:0.6px; text-transform:uppercase; border-top:1px solid rgba(100, 116, 139, 0.42); border-bottom:1px solid rgba(100, 116, 139, 0.42); padding:6px 12px;">
+        <td colspan="${leftColsSpan}" style="background:rgba(203, 215, 238, 0.58); color:#0f172a; font-weight:800; font-size:12px; letter-spacing:0.6px; text-transform:uppercase; border-top:1px solid rgba(100, 116, 139, 0.42); border-bottom:1px solid rgba(100, 116, 139, 0.42); padding:6px 12px;">
           ${PULS.esc(divLabel)}
         </td>
         <td colspan="${daysTotal}" style="background:rgba(218, 226, 242, 0.36); border-top:1px solid rgba(100, 116, 139, 0.32); border-bottom:1px solid rgba(100, 116, 139, 0.32); padding:0;"></td>
@@ -320,12 +321,16 @@ function paintActiveSchedule() {
       cellsHtml += `<td ${ctxAttr}>${PULS.esc(code)}</td>`;
     }
 
+    const extraColsHtml = sheet.is_senior
+      ? ''
+      : `<td style="color:#0f5c56;font-weight:700;${cellBorder}">${PULS.esc(r.operation || '')}</td>
+         <td style="color:#1e293b;font-weight:600;${cellBorder}">${PULS.esc(showPhone)}</td>`;
+
     return `<tr data-isme="${isMe ? '1' : '0'}" style="background:rgba(255, 255, 255, 0.34);${isMe ? 'outline:2px solid #16a34a;' : ''}">
       <td class="num" style="color:#334155;font-weight:700;${cellBorder}">${empCounter}</td>
       <td style="font-family:Consolas,monospace;color:#1e293b;font-weight:600;${cellBorder}">${PULS.esc(showId)}</td>
       ${fioCell}
-      <td style="color:#0f5c56;font-weight:700;${cellBorder}">${PULS.esc(r.operation || '')}</td>
-      <td style="color:#1e293b;font-weight:600;${cellBorder}">${PULS.esc(showPhone)}</td>
+      ${extraColsHtml}
       ${cellsHtml}
       <td style="${endColTdStyle}"></td>
     </tr>`;
@@ -339,6 +344,9 @@ function paintActiveSchedule() {
 
   const prevScrollBox = wrap.querySelector('.tbl-wrap');
   const prevScrollLeft = prevScrollBox ? prevScrollBox.scrollLeft : 0;
+  const extraHeadersHtml = sheet.is_senior
+    ? ''
+    : `<th style="${thStyle}">Операция</th><th style="${thStyle}">Телефон</th>`;
 
   wrap.innerHTML = `
     <div class="tbl-wrap" style="background:rgba(241, 245, 252, 0.42); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); border:1px solid rgba(255, 255, 255, 0.28); box-shadow:0 10px 28px rgba(0, 0, 0, 0.35);">
@@ -348,8 +356,7 @@ function paintActiveSchedule() {
             <th style="${thStyle}">№</th>
             <th style="${thStyle}">ID</th>
             <th style="${thStyle}">ФИО</th>
-            <th style="${thStyle}">Операция</th>
-            <th style="${thStyle}">Телефон</th>
+            ${extraHeadersHtml}
             ${dayHeaders}
           </tr>
         </thead>

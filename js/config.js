@@ -212,9 +212,7 @@ window.PULS = {
         window._pulsUseProxy = true;
       }
 
-      const fetchPath = this.method === 'GET'
-        ? relPath + (relPath.includes('?') ? '&' : '?') + '_t=' + Date.now()
-        : relPath;
+      const fetchPath = relPath;
 
       if (window._pulsUseProxy && window.PULS_CFG.PROXY_URL) {
         try {

@@ -255,6 +255,11 @@ window.PULS = {
         }
         return { data: null, error: { message: e.message || 'Нет связи с сервером' } };
       }
+    }
+
+    then(resolve, reject) {
+      return this.exec().then(resolve, reject);
+    }
   }
 
   window.sb = {

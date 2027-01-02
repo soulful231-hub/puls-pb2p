@@ -169,6 +169,7 @@ window.PULS = {
       try {
         const res = await fetch(window.PULS_CFG.PROXY_URL, {
           method: 'POST',
+          cache: 'no-store',
           headers: { 'Content-Type': 'text/plain;charset=utf-8' },
           signal: ctrl ? ctrl.signal : undefined,
           body: JSON.stringify({
@@ -207,22 +208,25 @@ window.PULS = {
       if (this.wantReturn || this.singleMode) prefers.push('return=representation');
       const preferStr = prefers.join(',');
 
-      if (!window._pulsUseProxy && sessionStorage.getItem('puls_use_proxy') === '1') {
+      if (!window._pulsUseProxy && localStorage.getItem('puls_use_proxy') === '1') {
         window._pulsUseProxy = true;
       }
 
+      const fetchPath = this.method === 'GET'
+        ? relPath + (relPath.includes('?') ? '&' : '?') + '_t=' + Date.now()
+        : relPath;
+
       if (window._pulsUseProxy && window.PULS_CFG.PROXY_URL) {
         try {
-          return await this.execViaProxy(relPath, preferStr);
+          return await this.execViaProxy(fetchPath, preferStr);
         } catch (e) {
-          window._pulsUseProxy = false;
-          sessionStorage.removeItem('puls_use_proxy');
           return { data: null, error: { message: e.message || 'Ошибка прокси' } };
         }
       }
 
       const opts = {
         method: this.method,
+        cache: 'no-store',
         headers: makeHeaders(preferStr)
       };
       if (this.bodyData !== null && this.method !== 'GET') {
@@ -230,11 +234,11 @@ window.PULS = {
       }
 
       const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      const timer = ctrl ? setTimeout(() => ctrl.abort(), 2500) : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), 1200) : null;
       if (ctrl) opts.signal = ctrl.signal;
 
       try {
-        const res = await fetch(BASE + relPath, opts);
+        const res = await fetch(BASE + fetchPath, opts);
         if (timer) clearTimeout(timer);
         const text = await res.text();
         return this.parseResult(res.ok, res.statusText, text);
@@ -242,20 +246,15 @@ window.PULS = {
         if (timer) clearTimeout(timer);
         if (window.PULS_CFG.PROXY_URL) {
           window._pulsUseProxy = true;
-          sessionStorage.setItem('puls_use_proxy', '1');
+          localStorage.setItem('puls_use_proxy', '1');
           try {
-            return await this.execViaProxy(relPath, preferStr);
+            return await this.execViaProxy(fetchPath, preferStr);
           } catch (pe) {
             return { data: null, error: { message: pe.message || 'Нет связи с сервером' } };
           }
         }
         return { data: null, error: { message: e.message || 'Нет связи с сервером' } };
       }
-    }
-
-    then(resolve, reject) {
-      return this.exec().then(resolve, reject);
-    }
   }
 
   window.sb = {

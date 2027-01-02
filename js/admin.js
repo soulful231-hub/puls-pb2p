@@ -316,8 +316,9 @@ function deleteCustomRole(roleName) {
 async function saveAdminPermissions() {
   const btn = document.getElementById('btn-save-perms');
   btn.disabled = true;
-  await sb.from('app_settings').upsert({ key: 'CONFIG_JSON', value: PULS.appConfig, updated_at: new Date().toISOString() });
+  const { error } = await sb.from('app_settings').upsert({ key: 'CONFIG_JSON', value: PULS.appConfig, updated_at: new Date().toISOString() }, { onConflict: 'key' });
   btn.disabled = false;
+  if (error) { alert('Ошибка сохранения: ' + error.message); return; }
   alert('✅ Матрица доступов сохранена и применена ко всем сотрудникам!');
 }
 
@@ -339,7 +340,8 @@ async function setMaintenanceMode(enable) {
   if (!PULS.appConfig) PULS.appConfig = { roles: JSON.parse(JSON.stringify(PULS.DEFAULT_PERMS)) };
   PULS.appConfig.maintenanceMode = Boolean(enable);
   PULS.appConfig.maintenanceMsg = msg;
-  await sb.from('app_settings').upsert({ key: 'CONFIG_JSON', value: PULS.appConfig, updated_at: new Date().toISOString() });
+  const { error } = await sb.from('app_settings').upsert({ key: 'CONFIG_JSON', value: PULS.appConfig, updated_at: new Date().toISOString() }, { onConflict: 'key' });
+  if (error) { alert('Ошибка сохранения: ' + error.message); return; }
   renderSystemTab();
   alert(enable ? '🚧 Режим настройки включён!' : '✅ Вход разрешён всем сотрудникам!');
 }
@@ -371,7 +373,7 @@ async function publishAppUpdate() {
   const newVer = String(Date.now());
   PULS.appConfig.appVersion = newVer;
 
-  await sb.from('app_settings').upsert({ key: 'CONFIG_JSON', value: PULS.appConfig, updated_at: new Date().toISOString() });
+  await sb.from('app_settings').upsert({ key: 'CONFIG_JSON', value: PULS.appConfig, updated_at: new Date().toISOString() }, { onConflict: 'key' });
   localStorage.setItem('puls_app_ver', newVer);
 
   const url = new URL(window.location.href);

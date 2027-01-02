@@ -161,6 +161,8 @@ async function submitLoginCode() {
 function applyPermissionsUI(silent) {
   const u = PULS.user;
   if (!u) return;
+  const topbar = document.getElementById('app-topbar');
+  if (topbar) topbar.style.display = 'flex';
   const isSenior = PULS.isSeniorOrAbove();
   const isCreator = u.role === 'Создатель';
 
@@ -188,6 +190,9 @@ function applyPermissionsUI(silent) {
 function forceLocalLogout(msg, isMaint) {
   PULS.user = null;
   localStorage.removeItem(USER_LS_KEY);
+  const topbar = document.getElementById('app-topbar');
+  if (topbar) topbar.style.display = 'none';
+  if (typeof stopCatcherLoop === 'function') stopCatcherLoop();
   closeProfileMenu();
   closeDrawer();
   showLoginScreen(isMaint ? msg : '');
@@ -242,31 +247,37 @@ async function submitChangePin() {
   alert('✅ Личный PIN-код успешно изменён!');
 }
 
-/* Мгновенная подписка Realtime на выход со всех устройств и режим настройки */
+/* Надёжная проверка безопасности, режима настройки и версии каждые 5 секунд */
+let _secPollTimer = null;
 function initRealtimeSecurity() {
-  sb.channel('security-watch')
-    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'employees' }, payload => {
-      const row = payload.new;
-      if (PULS.user && row.badge === PULS.user.badge && row.session_ver !== PULS.user.sessionVer) {
-        forceLocalLogout('Выполнен выход со всех устройств. Войдите заново.');
-      }
-    })
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'app_settings' }, async payload => {
-      let cfg = payload.new && payload.new.value;
-      if (!cfg) {
-        cfg = await fetchAppConfig().catch(() => null);
-      } else {
-        PULS.appConfig = cfg;
-        if (checkAndApplyAppVersion(cfg)) return;
-      }
-      if (!cfg) return;
-      if (PULS.user && cfg.maintenanceMode && PULS.user.role !== 'Создатель') {
+  if (_secPollTimer) clearInterval(_secPollTimer);
+  _secPollTimer = setInterval(async () => {
+    try {
+      const cfg = await fetchAppConfig();
+      if (cfg && PULS.user && cfg.maintenanceMode && PULS.user.role !== 'Создатель') {
         forceLocalLogout('🛠️ ' + (cfg.maintenanceMsg || 'Ведётся настройка приложения.'), true);
-      } else if (PULS.user) {
-        applyPermissionsUI(true);
+        return;
       }
-    })
-    .subscribe();
+      if (PULS.user && PULS.user.badge) {
+        const { data: me } = await sb.from('employees').select('role, session_ver').eq('badge', PULS.user.badge).maybeSingle();
+        if (!me) {
+          forceLocalLogout('Ваш доступ был отозван.');
+          return;
+        }
+        if (Number(me.session_ver) !== Number(PULS.user.sessionVer)) {
+          forceLocalLogout('Выполнен выход со всех устройств. Войдите заново.');
+          return;
+        }
+        if (me.role && me.role !== PULS.user.role) {
+          PULS.user.role = me.role;
+          localStorage.setItem(USER_LS_KEY, JSON.stringify(PULS.user));
+          applyPermissionsUI(true);
+        } else if (cfg) {
+          applyPermissionsUI(true);
+        }
+      }
+    } catch (e) {}
+  }, 5000);
 }
 
 (async function bootAuth() {
@@ -289,12 +300,14 @@ function initRealtimeSecurity() {
           return;
         }
         PULS.user = { badge: fresh.badge, name: fresh.full_name, role: fresh.role, sessionVer: fresh.session_ver };
+        document.getElementById('login-screen').classList.remove('show');
         applyPermissionsUI(false);
         return;
       }
       if (error && saved && saved.badge && saved.name) {
         clearTimeout(fallbackTimer);
         PULS.user = saved;
+        document.getElementById('login-screen').classList.remove('show');
         applyPermissionsUI(false);
         return;
       }
